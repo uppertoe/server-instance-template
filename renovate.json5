@@ -27,6 +27,15 @@
   // minimumReleaseAge rule can never turn into "never".
   "minimumReleaseAgeBehaviour": "timestamp-optional",
   "packageRules": [
+    // Postgres majors need a planned dump and restore: Postgres will not open
+    // a data directory written by an older major. Renovate stops proposing
+    // them; a planned upgrade changes the tag by hand.
+    {
+      "description": "No Postgres major updates (planned dump and restore only)",
+      "matchPackageNames": ["postgres"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false,
+    },
     // Digest-pin every Docker image. Migrated from the top-level `docker`
     // config to this packageRule form (matchCategories) per Renovate's config
     // migration — same effect, current schema.
@@ -126,6 +135,18 @@
       "matchUpdateTypes": ["major", "minor", "patch"],
       "minimumReleaseAge": "3 days",
       "automerge": true,
+    },
+    // The sign-in gateway guards every app, so each new release gets a
+    // security pass and is pinned by hand. Renovate still opens the PR, and
+    // Renovate Automerge leaves it alone because it is not marked automerge.
+    {
+      "description": "Hold the auth gateway's image for a reviewed, hand-made pin",
+      "matchPackageNames": ["ghcr.io/uppertoe/vps-scaffold-auth"],
+      "automerge": false,
+      // Its own pull request. Renovate automerges a group only if every
+      // member may automerge, so in the first-party group a new gateway build
+      // would hold every app update back until the gateway was pinned by hand.
+      "groupName": "sign-in gateway",
     },
   ],
   "git-submodules": {
