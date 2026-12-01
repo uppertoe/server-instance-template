@@ -10,10 +10,10 @@ reaches the browser.
 Two jobs, both on the `cms-auth.<DOMAIN>` host:
 
 - **`/auth`** — the CMS opens it in a popup. It sits behind the gateway
-  (members of `cms-editors` only); the broker reads the editor from the
-  gateway's `Remote-Email` / `Remote-Groups`, trusted only alongside the
-  `X-Gateway-Secret` that Caddy injects, and hands the CMS a signed,
-  short-lived **session token** (not a GitHub credential) via `postMessage`.
+  (holders of a role on the gateway's CMS app only); the broker reads the
+  editor from the gateway's `Remote-Email` / `Remote-Roles`, trusted only
+  alongside the `X-Gateway-Secret` that Caddy injects, and hands the CMS a
+  signed, short-lived **session token** (not a GitHub credential) via `postMessage`.
 - **`/api/*`** — the commit proxy the CMS points `api_root` at. It is public,
   because the CMS calls it cross-origin without the gateway cookie, and it is
   authenticated by the session token. It injects the shared App installation
@@ -39,8 +39,8 @@ provide: it prints a **pre-filled GitHub App creation URL** (Contents:write, no
 webhook), writes `CMS_AUTH_GATEWAY_SECRET` to the root `.env`, generates
 `SESSION_SECRET`, base64-encodes the App private key into the app `.env` (mode
 600), and re-renders the Caddy bundle. You still (a) click *Create* + *Install*
-on the App and paste back three values, and (b) put your editors in the
-`cms-editors` group on the gateway's admin Groups page.
+on the App and paste back three values, and (b) give each editor the CMS
+app's User role, or their site's editing role, on the gateway's CMS app page.
 
 ### What it automates vs. what stays manual
 
@@ -49,7 +49,7 @@ on the App and paste back three values, and (b) put your editors in the
 | GitHub App create/install | pre-filled URL, key→base64, `.env` write | click Create + Install; paste App ID / Installation ID |
 | Gateway secret (root `.env`) | ✅ | — |
 | `SESSION_SECRET`, `.env` assembly, Caddy render | ✅ | — |
-| Editors → `cms-editors` group | — | add each editor on the gateway |
+| Editors → a role on the CMS app | — | give each editor a role on the gateway |
 
 ### Manual equivalent
 
@@ -77,4 +77,4 @@ backend:
 Then add that site's `admin/` origin to `ALLOWED_ORIGINS` and its repo to
 `ALLOWED_REPOS`, and install the GitHub App on that repo. The `/admin/` page can
 sit behind the site's normal reading gate — editing authority is enforced at the
-broker (`cms-editors`), not at the page.
+broker (the CMS app's roles, and `REPO_ROLES` when set), not at the page.
