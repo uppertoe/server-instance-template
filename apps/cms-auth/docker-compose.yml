@@ -4,7 +4,7 @@
 # stamping each commit's author with the signed-in editor. The App private key
 # is minted into installation tokens SERVER-SIDE and never reaches the browser.
 #
-# Public host cms-auth.<DOMAIN>. Only /auth sits behind the gateway (holders of
+# Public host cms-auth.<DOMAIN>. Only /auth sits behind the gateway (people with
 # the CMS User role); the CMS calls the /api commit proxy cross-origin without the
 # gateway cookie, so /api is authenticated by the signed session token that
 # /auth issues. The broker trusts the gateway's Remote-* headers only alongside
@@ -33,7 +33,7 @@ services:
       - AUTH_MODE=gateway
       - GATEWAY_SECRET=${CMS_AUTH_GATEWAY_SECRET:-}
       # Editors hold a role on the gateway's CMS app page. Without REPO_ROLES
-      # the broker admits holders of the CMS User role to every repository in
+      # the broker admits everyone with the CMS User role to every repository in
       # ALLOWED_REPOS; with REPO_ROLES in the env, an editor commits only to
       # the sites whose roles they hold. The gate in cms-auth.caddy strips a
       # client-sent Remote-Roles on every route, which is what makes this
