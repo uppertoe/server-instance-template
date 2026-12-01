@@ -143,13 +143,23 @@ recorded, with its reason, in `ansible/audit-exceptions.yml`.
 The real values go into `secrets/apps/myapp/.env.sops`.
 
 `apps/myapp/myapp.caddy` declares who may reach the site. A gated app imports
-one guard, which runs the login wall and proxies to the upstream itself:
+one guard for each path, naming the app, the role the path needs and the
+upstream. The guard runs the login wall and proxies to the upstream itself:
 
 ```caddyfile
+# scaffold-roles: admin "Administrator"
 myapp.{$DOMAIN} {
-	import protected myapp:3000
+	handle /admin/* {
+		import role "myapp" "admin" myapp:3000
+	}
+	handle {
+		import role "myapp" "user" myapp:3000
+	}
 }
 ```
+
+Every app has the `user` role, and the `scaffold-roles` marker declares any
+others. Administrators decide who holds each role on the gateway's admin pages.
 
 A site that must stay public carries a marker saying why, and strips the
 gateway cookie and any client-sent identity headers before the app sees them:
@@ -188,9 +198,9 @@ git add .generated
 
 `.generated/caddy/` is generated but committed, like a lockfile. `apps.caddy`
 carries every app's routes and is the only file Caddy mounts, `networks.yml`
-gives each app a private proxy network that only Caddy shares, and the two
-`.tsv` files tell the gateway which groups each route needs. CI fails if the
-bundle drifts from its sources.
+gives each app a private proxy network that only Caddy shares, and the `.tsv`
+files tell the gateway each app's roles, the paths that need each role, and
+the groups each app may read. CI fails if the bundle drifts from its sources.
 
 ---
 
@@ -199,15 +209,17 @@ bundle drifts from its sources.
 This repo ships an optional passwordless login wall (`apps/auth/`) powered by
 [vps-scaffold-auth](https://github.com/uppertoe/vps-scaffold-auth). Users sign in
 with an emailed code; apps behind it receive `Remote-User`, `Remote-Email` and
-`Remote-Groups` headers, and nothing else can set those headers. It is off by
+`Remote-Roles` headers, and nothing else can set those headers. It is off by
 default.
 
 To enable it, write `secrets/apps/auth/.env.sops` from `apps/auth/.env.example`
-(at least `SESSION_SECRET`, `ALLOWED_EMAIL_DOMAINS`, `ADMIN_EMAILS` and the
-`EMAIL_*` settings), uncomment the `apps/auth` include in `docker-compose.yml`,
-point `auth.<your-domain>` at the server and deploy. Guard an app with
-`import protected <upstream>` as shown above. The admin TOTP option, the
-break-glass cards and a local end-to-end test are in
+(at least `SESSION_SECRET`, `DATA_ENCRYPTION_KEY`, `ADMIN_EMAILS`,
+`TOTP_SETUP_CODE` and the `EMAIL_*` settings), uncomment the `apps/auth`
+include in `docker-compose.yml`, point `auth.<your-domain>` at the server and
+deploy. The first administrator signs in by email, then enters
+`TOTP_SETUP_CODE` at the admin door to set up an authenticator. Guard an app
+with `import role` as shown above. Admin two-factor, the break-glass cards
+and a local end-to-end test are described in
 [scaffold/docs/07-auth.md](https://github.com/uppertoe/vps-base-template/blob/main/docs/07-auth.md).
 
 ### CMS commit broker (cms-auth), optional
@@ -215,7 +227,7 @@ break-glass cards and a local end-to-end test are in
 `apps/cms-auth` ships off by default. It lets [Decap CMS](https://decapcms.org/)
 editors who have no GitHub accounts commit through one shared GitHub App, with
 each commit authored as the signed-in editor. Editors sign in through the
-gateway above and must hold the `cms-editors` group.
+gateway above and must hold a role on the gateway's CMS app.
 
 Enable the gateway first, then run `bash apps/cms-auth/setup.sh` on your
 laptop. It walks through creating the GitHub App, writes the two env files
