@@ -143,6 +143,10 @@
       "description": "Hold the auth gateway's image for a reviewed, hand-made pin",
       "matchPackageNames": ["ghcr.io/uppertoe/vps-scaffold-auth"],
       "automerge": false,
+      // Its own pull request. Renovate automerges a group only if every
+      // member may automerge, so in the first-party group a new gateway build
+      // would hold every app update back until the gateway was pinned by hand.
+      "groupName": "sign-in gateway",
     },
   ],
   "git-submodules": {
