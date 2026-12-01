@@ -10,8 +10,8 @@
 #   - re-renders the Caddy bundle.
 #
 # The two steps that inherently need GitHub's UI (creating + installing the App)
-# are reduced to opening ONE pre-filled URL and pasting back three values. Put
-# your editors in the cms-editors gateway group afterwards (printed at the end).
+# are reduced to opening ONE pre-filled URL and pasting back three values. Give
+# each editor a role on the gateway's CMS app afterwards (printed at the end).
 #
 # Idempotent: existing .env values are shown and kept unless you overwrite them.
 set -euo pipefail
@@ -101,8 +101,8 @@ echo "  .generated/caddy updated"
 cat <<EOF
 
 Done. Remaining manual step (people, not machines):
-  * Put each editor in the 'cms-editors' group on the gateway's admin Groups
-    page. Only they can sign in to the CMS.
+  * Give each editor the CMS app's User role, or their site's editing role,
+    on the gateway's CMS app page. Only they can sign in to the CMS.
 
 EOF
 if [ -f .sops.yaml ]; then

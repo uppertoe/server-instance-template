@@ -90,13 +90,17 @@ Inventory lives in `ansible/hosts` (gitignored; copy `ansible/hosts.example`).
   deploy a new app, so it updates in its own group.
 - **`.caddy` snippets: never put `{` or `}` in a comment** — the route renderer
   counts braces when assembling the Caddyfile bundle and unbalanced ones corrupt it.
-- **Protect an app/path with auth:** the guard snippets take the upstream as an
-  argument and reverse_proxy it themselves — `import protected app:3000` (whole
-  site) or `handle /admin/* { import protected app:3000 }` (one path). See
+- **Protect an app/path with auth:** guard by app role. The role guard takes
+  the app, the role and the upstream, and reverse_proxies it itself —
+  `import role "app" "user" app:3000` (whole site) or
+  `handle /admin/* { import role "app" "admin" app:3000 }` (one path), with
+  roles other than `user` declared in a `# scaffold-roles:` marker. Use
+  `role_gate` for a file_server site and `role_redir` for a redirect. The older
+  `protected*` / `auth_gate` guards are refused by the renderer. See
   `scaffold/docs/07-auth.md` and the snippet catalogue in `apps/auth/auth.caddy`.
-  `forward_auth` strips client-supplied `Remote-User` / `Remote-Email` /
-  `Remote-Groups` and injects the auth service's — apps trust only those three
-  headers and publish **no** host ports.
+  Every guard strips client-supplied `Remote-*` headers and injects the
+  gateway's `Remote-User` / `Remote-Email` / `Remote-Roles` — apps trust only
+  those headers and publish **no** host ports.
 - **Auth is off by default:** the `apps/auth` include in `docker-compose.yml` is
   commented; enabling needs `apps/auth/.env`. Protected routes `502` until it's on.
 - **Secrets:** per-app `.env` files (gitignored, set to mode 600 on the server by
@@ -112,7 +116,7 @@ Inventory lives in `ansible/hosts` (gitignored; copy `ansible/hosts.example`).
 ## When making changes
 
 - Adding an app: create `apps/<name>/{docker-compose.yml,.env.example,<name>.caddy}`
-  (with the §5 block + an `import protected` if it should require login), add
+  (with the §5 block + an `import role` if it should require login), add
   one `include:` line to `docker-compose.yml`, then re-render the bundle:
   `bash scaffold/docker/render-caddy-routes.sh && git add .generated`.
   See `scaffold/docs/04-server-repo.md`.
