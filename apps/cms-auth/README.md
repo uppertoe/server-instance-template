@@ -10,7 +10,7 @@ reaches the browser.
 Two jobs, both on the `cms-auth.<DOMAIN>` host:
 
 - **`/auth`** — the CMS opens it in a popup. It sits behind the gateway
-  (holders of a role on the gateway's CMS app only); the broker reads the
+  (only people who hold a role on the gateway's CMS app); the broker reads the
   editor from the gateway's `Remote-Email` / `Remote-Roles`, trusted only
   alongside the `X-Gateway-Secret` that Caddy injects, and hands the CMS a
   signed, short-lived **session token** (not a GitHub credential) via `postMessage`.

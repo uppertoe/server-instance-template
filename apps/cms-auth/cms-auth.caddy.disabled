@@ -1,6 +1,6 @@
 # apps/cms-auth/cms-auth.caddy
 # Host for the Decap CMS commit broker. Only /auth sits behind the estate
-# gateway, which admits holders of the CMS User role: the CMS opens it in a
+# gateway, which admits people with the CMS User role: the CMS opens it in a
 # popup, the gateway signs the editor in if needed, and the broker reads
 # Remote-Email / Remote-Roles -- trusted only alongside the X-Gateway-Secret
 # injected here -- and hands the CMS a signed session token. The /api commit
@@ -14,7 +14,7 @@
 # below (scaffold docs/07), and maps each role to its site's repository with
 # REPO_ROLES in the broker's env (apps/cms-auth/.env.example). The guard on /auth still requires the user
 # role, which the gateway grants to anyone holding any CMS role; the broker
-# then admits only holders of a mapped role.
+# then admits only people with a mapped role.
 # scaffold-app: cms
 # scaffold-app-label: "CMS"
 cms-auth.{$DOMAIN} {
