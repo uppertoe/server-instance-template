@@ -8,7 +8,7 @@
 gateway_chain: true
 # The commit of uppertoe/vps-scaffold-auth whose suite is run. Bump it when
 # the gateway image is bumped.
-gateway_ref: 76be43108d84d7638ec61f3b78905ed07b77e49a
+gateway_ref: 1c5e143637f3a92aca16b934d73d3a824f3a243a
 
 # Check that every first-party image digest was built from a commit on its
 # source repository's main branch (scripts/check-image-provenance.sh).
