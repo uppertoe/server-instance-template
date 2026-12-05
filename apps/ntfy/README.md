@@ -21,6 +21,13 @@ The host's `notify` role (scaffold) publishes here; your phone subscribes.
    token. The route ships disabled so Caddy doesn't request a cert for a domain
    that isn't pointed here yet.
 
+## Testing the deploy hook
+
+`apps/ntfy/deploy.sh` runs as root on every deploy. To check a change to it,
+run `bash apps/ntfy/test-deploy-hook.sh` on a machine with Docker. The test
+deploys a throwaway ntfy twice, then checks the users, their passwords and
+access, and that no password appears in a docker command's arguments.
+
 ## ⚠️ Single-box limitation (host-down)
 
 ntfy runs **on the host it monitors**. If the host dies, is compromised, or is
