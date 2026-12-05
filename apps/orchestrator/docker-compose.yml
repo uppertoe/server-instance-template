@@ -66,10 +66,9 @@ services:
     tmpfs: [/tmp]
     environment:
       - TZ=UTC
-      # Every site builds at startup. One build at a time, with a soft heap
-      # ceiling for Hugo under mem_limit, keeps a restart from exhausting a
-      # 2 GB single-vCPU server before the container's own limit applies.
-      - ORCH_MAX_CONCURRENT_BUILDS=1
+      # Every site builds at startup, one at a time. A soft heap ceiling for
+      # Hugo under mem_limit keeps a restart from exhausting a 2 GB
+      # single-vCPU server before the container's own limit applies.
       - ORCH_HUGO_MEMORY_LIMIT=700MiB
     env_file:
       - path: ./.env
