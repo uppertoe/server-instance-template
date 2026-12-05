@@ -45,9 +45,13 @@ helper, which reads it from stdin or an unseen prompt and never prints it:
 
 ```bash
 printf '%s' example.org | bash scripts/set-app-secret.sh --root DOMAIN
-openssl rand -hex 32 | bash scripts/set-app-secret.sh auth SESSION_SECRET
 bash scripts/set-app-secret.sh --prompt auth SMTP_PASSWORD
 ```
+
+The sign-in gateway's two keys are generated rather than typed:
+`bash scripts/setup.sh gateway-keys` writes `SESSION_SECRET` and
+`DATA_ENCRYPTION_KEY`, each from its own `openssl rand -hex 32`, and leaves a
+key that is already set unchanged.
 
 `--root` writes the root `.env`; an app name writes that app's file and must
 have an `apps/<app>/` folder; `--backup <service>` and `--backup-config`
