@@ -25,49 +25,85 @@ Do this once per server.
    ```
    The submodule URL is `https://`, so the server can fetch the scaffold with
    a deploy key that is scoped to this repository alone.
-3. Put the server name in this README, sign the commit and push. Every commit
-   to this repository should be signed, because the server can be told to
-   refuse an unsigned one (`deploy_verify_signature` below).
+3. Set up commit signing before the first commit. Every commit to this
+   repository should be signed, because the server can be told to refuse an
+   unsigned one (`deploy_verify_signature` below):
+   ```bash
+   bash scripts/setup.sh signing    # makes a signing key; you choose its passphrase
+   ```
+4. Put the server name in this README, and the GitHub user or team who
+   reviews deploy hooks in `.github/CODEOWNERS`, then commit and push.
 
 ---
 
 ## Provision a new server
 
-Everything runs from your laptop. Create the VPS (Ubuntu 24.04 LTS) and note
-its address, then:
+Everything runs from your laptop. Start with the checklist, which says what
+is done, what comes next, and which steps need a person:
 
-1. Add an entry for the server to `~/.ssh/config`, with `User deploy` and the
-   key you want installed for the deploy account. Use the same alias in
-   `ansible/hosts` and in every command below.
-2. Copy and edit the inventory: `cp ansible/hosts.example ansible/hosts`.
-   The example documents every variable, including alerting, log export,
-   signed deploys and restricted mode.
-3. Run the orchestrator:
-   ```bash
-   ansible-galaxy collection install -r scaffold/ansible/requirements.yml   # once per machine
-   scripts/provision.sh --dry-run myserver   # preview each stage
-   scripts/provision.sh myserver
-   ```
-   It chains bootstrap, hardening, the AWS buckets (with the `--aws-*`
-   options), backups, the first deploy, alerting and the strict smoke test,
-   and a re-run skips the stages that are done. It prompts for the root
-   credential on the first bootstrap only. The manual step-by-step, and what
-   each stage does, is `scaffold/docs/03-provisioning-a-server.md`.
-4. Reboot once so the new kernel is active, then run the smoke test again:
-   ```bash
-   ssh myserver sudo reboot
-   bash scripts/post-provision-smoke-test.sh myserver --require-backup --strict
-   ```
+```bash
+bash scripts/setup.sh
+```
+
+It works through, in order: the tools, commit signing, the encryption keys
+(`secrets/README.md`), the server's data class and the VPS, the domain, the
+dead-man monitor and the AWS account, email for sign-in codes, and DNS.
+Two of those are decisions a person makes before anything is bought:
+
+- **The data class and hosting region.** Record what the server will hold as
+  `provision_data_class` in `ansible/hosts` (`public`, `personal` or
+  `health`). Identifiable health information needs a VPS in an Australian
+  region with its disk encrypted at rest, chosen when the VPS is bought,
+  because neither can be changed afterwards
+  (`scaffold/docs/03-provisioning-a-server.md`, Step 1).
+- **The outside services.** A hosted heartbeat monitor for the dead-man's
+  switch (a free healthchecks.io check that alerts by email or phone), and
+  an AWS account for backups, off-host logs and, with the sign-in gateway,
+  email through SES. A new SES account sends only to verified addresses
+  until production access is granted in the SES console.
+
+Create the VPS (Ubuntu 24.04 LTS, 2 GB of memory or more), add its alias to
+`~/.ssh/config` with `User deploy`, copy the inventory
+(`cp ansible/hosts.example ansible/hosts`), and point the domain and every
+site host at it with unproxied A records. When the checklist passes:
+
+```bash
+ansible-galaxy collection install -r scaffold/ansible/requirements.yml   # once per machine
+scripts/provision.sh --dry-run myserver   # every stage previewed, every failed gate listed
+scripts/provision.sh myserver --aws-profile my-aws-admin \
+  --aws-backup-bucket myserver-backups --aws-backup-user myserver-backup \
+  --aws-logs-bucket myserver-logs --aws-logs-user myserver-log-writer
+```
+
+It chains bootstrap, hardening, the AWS buckets, backups, the first deploy,
+alerting and the strict smoke test, and a re-run skips the stages that are
+done. No secret is printed or copied to the server in plaintext. It prompts
+for the root credential on the first bootstrap only, and it stops twice for a
+person:
+
+1. After bootstrap it adds the server's age key to `.sops.yaml`, re-encrypts
+   `secrets/` to it and commits. Push that commit to `main`, then re-run.
+2. It makes a read-only deploy key on the server and prints it. Add it under
+   the repository's **Settings, Deploy keys** without write access (or run
+   the `gh` command it prints), then re-run.
+
+The manual step-by-step is `scaffold/docs/03-provisioning-a-server.md`.
+Afterwards, reboot once so the new kernel is active, and run the smoke test
+again:
+
+```bash
+ssh myserver sudo reboot
+bash scripts/post-provision-smoke-test.sh myserver --require-backup --strict
+```
 
 ### Secrets
 
 Secrets never sit in plaintext in this repository and are never edited on the
 server. They live under `secrets/`, encrypted with SOPS to three age keys: the
-server's own key, your laptop key and an offline recovery key. The first site
-play creates the server key and prints its public half. Put the three public
-keys into `.sops.yaml`, then write each secret file with
-`sops --input-type dotenv --output-type dotenv secrets/apps/<app>/.env.sops`
-and commit it. The deploy decrypts them on the box into the `.env` files
+server's own key, your laptop key and an offline recovery key. Write each
+value with `scripts/set-app-secret.sh`, which reads it from stdin or an
+unseen prompt and never prints it (`--root` for the root `.env` with
+`DOMAIN`). The deploy decrypts the files on the box into the `.env` files
 Compose reads. `secrets/README.md` has the key steps; the design is
 `scaffold/docs/13-secrets.md`.
 
@@ -94,12 +130,9 @@ is exported into a root-owned release under `/opt/deploy-releases`, with
 
 ## Deploy apps to the server
 
-`scripts/provision.sh` clones this repository to `/opt/deploy` on the server
-and runs the first deploy. The server needs a read-only deploy key for this
-repository: create one on the server (`ssh-keygen -t ed25519 -f
-~/.ssh/github-deploy`), add its public half under the repository's
-**Settings, Deploy keys** without write access, and point `~/.ssh/config` on
-the server at it for `github.com`. The release tree copies that key to root.
+`scripts/provision.sh` makes the server's read-only deploy key at
+`~/.ssh/github-deploy`, clones this repository to `/opt/deploy` and runs the
+first deploy. The release tree later copies that key to root.
 
 To deploy after a change, push to `main` and run:
 
@@ -214,7 +247,8 @@ default.
 
 To enable it, write `secrets/apps/auth/.env.sops` from `apps/auth/.env.example`
 (at least `SESSION_SECRET`, `DATA_ENCRYPTION_KEY`, `ADMIN_EMAILS`,
-`TOTP_SETUP_CODE` and the `EMAIL_*` settings), uncomment the `apps/auth`
+`TOTP_SETUP_CODE` and the `EMAIL_*` settings; `scripts/aws-ses-setup.py`
+writes the email settings for Amazon SES), uncomment the `apps/auth`
 include in `docker-compose.yml`, point `auth.<your-domain>` at the server and
 deploy. The first administrator signs in by email, then enters
 `TOTP_SETUP_CODE` at the admin door to set up an authenticator. Guard an app
@@ -236,6 +270,13 @@ and prints the `sops` commands that move them into `secrets/`. Rename
 point the CMS site's Decap `config.yml` at `https://cms-auth.<domain>/api`.
 See [`apps/cms-auth/README.md`](apps/cms-auth/README.md).
 
+### Static sites (orchestrator), optional
+
+`apps/orchestrator` builds each static Hugo site from its GitHub repository
+and Caddy serves the result. It ships off and is switched on together with
+its first site; [`apps/orchestrator/README.md`](apps/orchestrator/README.md)
+gives the steps.
+
 ---
 
 ## Backups
@@ -243,12 +284,15 @@ See [`apps/cms-auth/README.md`](apps/cms-auth/README.md).
 Databases are backed up to S3-compatible storage with restic, one repository
 and key per database, hourly by default, with a weekly repository check and a
 monthly restore drill. `scripts/aws-backup-setup.py` creates the bucket and a
-prefix-scoped IAM user and prints the values to use.
+prefix-scoped IAM user, and writes the key into
+`secrets/backup/config.env.sops` without showing it.
 
 The restic configuration lives in `secrets/backup/`: `config.env.sops` holds
 the shared credentials and retention (from `backup/config.env.example`) and
 `services/<name>.env.sops` holds one database each (from
-`backup/services/service.env.example`). The deploy installs them into
+`backup/services/service.env.example`). Generate each repository password
+without seeing it:
+`openssl rand -base64 33 | bash scripts/set-app-secret.sh --backup <name> RESTIC_PASSWORD`. The deploy installs them into
 `/etc/restic`, so a database is backed up for exactly as long as its file is
 in the repository. `ansible/backup.yml` installs the restic timers:
 
@@ -285,8 +329,8 @@ scp myserver:'~/recovery-bundle-*.tar.gz.enc' .
 The scaffold's `log-export` role ships nightly, hash-chained log archives to an
 S3 bucket that even the server's own credentials cannot rewrite (Object Lock
 and a write-only IAM user). `scripts/aws-logs-setup.py` creates that bucket
-and prints the `log_export_*` values for `ansible/hosts`; re-run
-`site-quick.yml` afterwards.
+and writes the `log_export_*` values into `ansible/hosts` without showing the
+secret; re-run `site-quick.yml` afterwards.
 
 ### Cloud-side review (Prowler)
 
