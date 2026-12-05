@@ -1,48 +1,72 @@
 #!/usr/bin/env bash
-# One-time setup for the cms-auth CMS commit broker. Run from the repo root:
+# One-time setup for the cms-auth CMS commit broker. Run it on the laptop that
+# holds the owner's age key, from the server repository:
+#
 #   bash apps/cms-auth/setup.sh
 #
-# Automates everything machine-doable when enabling the CMS on a server:
-#   - generates SESSION_SECRET, and the gateway secret (root .env) that Caddy
-#     injects and the broker checks;
-#   - assembles apps/cms-auth/.env (mode 600) from your answers;
-#   - base64-encodes the GitHub App private key into the .env;
-#   - re-renders the Caddy bundle.
+# It asks for what only a person can provide, then writes every setting
+# straight into the encrypted settings with scripts/set-app-secret.sh:
+#   - the broker's settings go to secrets/apps/cms-auth/.env.sops;
+#   - the gateway secret that Caddy injects and the broker checks goes to the
+#     root settings, secrets/.env.sops.
+# No plaintext .env is written, here or on the server. Values already in the
+# encrypted settings are offered as defaults; the two generated secrets are
+# kept if they are already set.
 #
-# The two steps that inherently need GitHub's UI (creating + installing the App)
-# are reduced to opening ONE pre-filled URL and pasting back three values. Give
-# each editor a role on the gateway's CMS app afterwards (printed at the end).
-#
-# Idempotent: existing .env values are shown and kept unless you overwrite them.
+# Creating and installing the GitHub App needs GitHub's own pages, so the
+# script prints one pre-filled address and asks for three values from it.
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
 app=apps/cms-auth
-env_file="$app/.env"
+app_secrets=secrets/apps/cms-auth/.env.sops
+root_secrets=secrets/.env.sops
 
-say()  { printf '\n\033[1m%s\033[0m\n' "$*"; }
-ask()  { local p="$1" d="${2:-}" a; if [ -n "$d" ]; then read -rp "$p [$d]: " a; echo "${a:-$d}"; else read -rp "$p: " a; echo "$a"; fi; }
-
-# upsert KEY=VALUE in the .env (replace an existing line or append). Values are
-# written verbatim on one line -- fine for base64 / hex / comma lists.
-set_env() {
-  local key="$1" val="$2"
-  touch "$env_file"
-  if grep -qE "^${key}=" "$env_file"; then
-    # Use a tmp file so any character in val is safe (no sed metachar issues).
-    grep -vE "^${key}=" "$env_file" >"$env_file.tmp"
-    mv "$env_file.tmp" "$env_file"
+die() { echo "setup: $*" >&2; exit 1; }
+say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
+ask() {
+  local prompt="$1" default="${2:-}" answer
+  if [ -n "$default" ]; then
+    read -rp "$prompt [$default]: " answer
+    printf '%s' "${answer:-$default}"
+  else
+    read -rp "$prompt: " answer
+    printf '%s' "$answer"
   fi
-  printf '%s=%s\n' "$key" "$val" >>"$env_file"
 }
 
-domain="$(grep -oE '^DOMAIN=.*' .env 2>/dev/null | head -1 | cut -d= -f2- || true)"
-[ -n "$domain" ] || domain="$(ask 'DOMAIN (e.g. example.org)')"
+[ -f .sops.yaml ] || die "this server keeps no SOPS settings (.sops.yaml is missing); see secrets/README.md"
+command -v sops >/dev/null || die "sops is not installed"
+command -v openssl >/dev/null || die "openssl is not installed"
 
-say "1/6  GitHub App (the shared bot)"
-owner="$(ask 'GitHub owner that will OWN the App (org or user)')"
-repos="$(ask 'CMS repo(s), comma-separated owner/name' )"
-# Pre-fill the App-creation form: Contents:write only, no webhook, homepage set.
+# current FILE KEY prints KEY's value from an encrypted settings file, or
+# nothing. The decrypted text goes only into this pipe, never to the screen.
+current() {
+  [ -f "$1" ] || return 0
+  { sops --decrypt --input-type dotenv --output-type dotenv "$1" 2>/dev/null || true; } \
+    | { grep -E "^$2=" || true; } | tail -n 1 | cut -d= -f2-
+}
+# put [--root] KEY VALUE writes one setting through set-app-secret.sh. The
+# value travels on stdin, never in a command's arguments.
+put() {
+  if [ "$1" = --root ]; then
+    printf '%s' "$3" | bash scripts/set-app-secret.sh --root "$2" >/dev/null
+    echo "  saved $2"
+  else
+    printf '%s' "$2" | bash scripts/set-app-secret.sh cms-auth "$1" >/dev/null
+    echo "  saved $1"
+  fi
+}
+
+domain="$(current "$root_secrets" DOMAIN)"
+[ -n "$domain" ] || domain="$(ask 'DOMAIN (e.g. example.org)')"
+[ -n "$domain" ] || die "DOMAIN is needed"
+
+say "1/5  GitHub App (the shared bot)"
+owner="$(ask 'GitHub owner that will own the App (organisation or user)')"
+repos="$(ask 'CMS repositories, comma-separated owner/name' "$(current "$app_secrets" ALLOWED_REPOS)")"
+[ -n "$repos" ] || die "at least one repository is needed"
+# Pre-fill the App form: Contents read and write only, no webhook.
 if gh api "/orgs/${owner}" >/dev/null 2>&1; then
   new_app_url="https://github.com/organizations/${owner}/settings/apps/new"
 else
@@ -51,81 +75,81 @@ fi
 new_app_url="${new_app_url}?name=cms-auth-${domain%%.*}&url=https://cms-auth.${domain}&public=false&webhook_active=false&contents=write&request_oauth_on_install=false"
 cat <<EOF
 
-  Open this to create the App (review, then "Create GitHub App"):
+  If the App does not exist yet, open this address, review the form and
+  choose "Create GitHub App":
     ${new_app_url}
 
-  Then: "Generate a private key" (downloads a .pem), and "Install App" on your
-  repo(s). The install URL ends in /installations/<INSTALLATION_ID>.
+  Then choose "Generate a private key" (it downloads a .pem file) and
+  "Install App" on the repositories above. The installation's address ends
+  in /installations/<INSTALLATION_ID>.
 EOF
-app_id="$(ask 'App ID (from the App settings page)')"
-install_id="$(ask 'Installation ID (from the install URL)')"
-key_pem="$(ask 'Path to the downloaded private-key .pem')"
-[ -f "$key_pem" ] || { echo "no such file: $key_pem"; exit 1; }
-key_b64="$(base64 <"$key_pem" | tr -d '\n')"
+app_id="$(ask 'App ID (from the App settings page)' "$(current "$app_secrets" GITHUB_APP_ID)")"
+install_id="$(ask 'Installation ID (from the installation address)' "$(current "$app_secrets" GITHUB_APP_INSTALLATION_ID)")"
+key_pem="$(ask 'Path to the downloaded private key (.pem), or leave empty to keep the stored key')"
 
-say "2/6  Committer identity (author is the signed-in editor)"
-committer_name="$(ask 'Committer name' 'CMS Bot')"
-committer_email="$(ask 'Committer email (App bot noreply is ideal)')"
+say "2/5  Committer identity (the author is the signed-in editor)"
+committer_name="$(ask 'Committer name' "$(current "$app_secrets" COMMITTER_NAME)")"
+[ -n "$committer_name" ] || committer_name="CMS Bot"
+committer_email="$(ask 'Committer email (the App bot noreply address is best)' "$(current "$app_secrets" COMMITTER_EMAIL)")"
 
-say "3/6  Allowed origins (CMS admin-page origins, comma-separated)"
-default_origin="https://handbook.${domain}"
-origins="$(ask 'ALLOWED_ORIGINS' "$default_origin")"
+say "3/5  Sites"
+existing_origins="$(current "$app_secrets" ALLOWED_ORIGINS)"
+origins="$(ask 'ALLOWED_ORIGINS (each site admin origin, comma-separated)' "${existing_origins:-https://handbook.${domain}}")"
+cat <<'EOF'
 
-say "4/6  Gateway secret (root .env, shared by Caddy and the broker)"
-if grep -qE '^CMS_AUTH_GATEWAY_SECRET=.{32,}' .env 2>/dev/null; then
-  echo "  kept the existing CMS_AUTH_GATEWAY_SECRET"
-else
-  grep -vE '^CMS_AUTH_GATEWAY_SECRET=' .env >.env.tmp 2>/dev/null || true
-  printf 'CMS_AUTH_GATEWAY_SECRET=%s\n' "$(openssl rand -hex 32)" >>.env.tmp
-  mv .env.tmp .env
-  chmod 600 .env
-  echo "  wrote CMS_AUTH_GATEWAY_SECRET to .env"
+  Each repository needs an editing role: owner/name=role, comma-separated,
+  for example your-org/handbook-hugo=handbook. Declare each role in the
+  scaffold-roles marker in cms-auth.caddy, and give editors that role on the
+  gateway's CMS app page.
+EOF
+repo_roles="$(ask 'REPO_ROLES' "$(current "$app_secrets" REPO_ROLES)")"
+[ -n "$repo_roles" ] || die "REPO_ROLES is needed: the broker refuses to start without it"
+IFS=',' read -ra role_entries <<<"$repo_roles"
+for entry in "${role_entries[@]}"; do
+  repo="${entry%%=*}"
+  case ",${repos// /}," in
+    *",${repo// /},"*) ;;
+    *) die "REPO_ROLES names ${repo}, which is not in the repositories above" ;;
+  esac
+done
+
+say "4/5  Saving the settings (encrypted)"
+put ALLOWED_ORIGINS "$origins"
+put ALLOWED_REPOS "$repos"
+put REPO_ROLES "$repo_roles"
+put GITHUB_APP_ID "$app_id"
+put GITHUB_APP_INSTALLATION_ID "$install_id"
+if [ -n "$key_pem" ]; then
+  [ -f "$key_pem" ] || die "no such file: $key_pem"
+  put GITHUB_APP_PRIVATE_KEY_B64 "$(base64 <"$key_pem" | tr -d '\n')"
+  echo "  The downloaded .pem is no longer needed; delete it."
+elif [ -z "$(current "$app_secrets" GITHUB_APP_PRIVATE_KEY_B64)" ]; then
+  die "no private key is stored yet; run again with the .pem path"
 fi
+put COMMITTER_NAME "$committer_name"
+put COMMITTER_EMAIL "$committer_email"
+if [ -z "$(current "$app_secrets" SESSION_SECRET)" ]; then
+  put SESSION_SECRET "$(openssl rand -hex 32)"
+else
+  echo "  kept the existing SESSION_SECRET"
+fi
+gateway_secret="$(current "$root_secrets" CMS_AUTH_GATEWAY_SECRET)"
+if [ "${#gateway_secret}" -lt 32 ]; then
+  put --root CMS_AUTH_GATEWAY_SECRET "$(openssl rand -hex 32)"
+else
+  echo "  kept the existing CMS_AUTH_GATEWAY_SECRET"
+fi
+unset gateway_secret
 
-say "5/6  Writing $env_file"
-set_env ALLOWED_ORIGINS "$origins"
-set_env ALLOWED_REPOS "$repos"
-set_env GITHUB_APP_ID "$app_id"
-set_env GITHUB_APP_INSTALLATION_ID "$install_id"
-set_env GITHUB_APP_PRIVATE_KEY_B64 "$key_b64"
-set_env COMMITTER_NAME "$committer_name"
-set_env COMMITTER_EMAIL "$committer_email"
-grep -qE '^SESSION_SECRET=.+' "$env_file" || set_env SESSION_SECRET "$(openssl rand -hex 32)"
-chmod 600 "$env_file"
-echo "  wrote $env_file (mode 600)"
-
-say "6/6  Re-rendering the Caddy bundle"
+say "5/5  Re-rendering the Caddy bundle"
 bash scaffold/docker/render-caddy-routes.sh >/dev/null
 echo "  .generated/caddy updated"
 
 cat <<EOF
 
-Done. Remaining manual step (people, not machines):
-  * Give each editor the CMS app's User role, or their site's editing role,
-    on the gateway's CMS app page. Only they can sign in to the CMS.
-
+The settings are saved. Two things remain for you:
+  * Commit $app, $app_secrets, $root_secrets and .generated, signed, and
+    push. The next deploy renders the settings on the server.
+  * Give each editor their site's editing role on the gateway's CMS app page.
+    Only people with a role can sign in to the CMS.
 EOF
-if [ -f .sops.yaml ]; then
-  # Secrets live in secrets/ (SOPS); the plaintext files written above are
-  # gitignored working copies. Encrypt them to the repo's recipients and
-  # delete the plaintext once committed. --filename-override makes SOPS pick
-  # the recipients rule for the file's final path.
-  cat <<EOF
-This server keeps its secrets in SOPS (secrets/README.md). Encrypt the two
-files written above, commit them signed with apps/cms-auth and .generated,
-then delete the plaintext copies:
-  mkdir -p secrets/apps/cms-auth
-  sops --encrypt --input-type dotenv --output-type dotenv \
-    --filename-override secrets/apps/cms-auth/.env.sops $env_file > secrets/apps/cms-auth/.env.sops
-  sops --encrypt --input-type dotenv --output-type dotenv \
-    --filename-override secrets/.env.sops .env > secrets/.env.sops
-If secrets/.env.sops already exists, add CMS_AUTH_GATEWAY_SECRET to it with
-  sops --input-type dotenv --output-type dotenv secrets/.env.sops
-instead of overwriting it. The next deploy renders both files on the server.
-EOF
-else
-  cat <<EOF
-Then commit the tracked changes (apps/cms-auth, .generated) and deploy. The
-.env files stay on the server (gitignored).
-EOF
-fi

@@ -32,10 +32,10 @@ services:
       # alongside this secret (root .env, also given to Caddy below).
       - AUTH_MODE=gateway
       - GATEWAY_SECRET=${CMS_AUTH_GATEWAY_SECRET:-}
-      # Editors hold a role on the gateway's CMS app page. Without REPO_ROLES
-      # the broker admits everyone with the CMS User role to every repository in
-      # ALLOWED_REPOS; with REPO_ROLES in the env, an editor commits only to
-      # the sites whose roles they hold. The gate in cms-auth.caddy strips a
+      # Editors hold a site's editing role on the gateway's CMS app page.
+      # REPO_ROLES in the encrypted settings maps each role to its site's
+      # repository, so an editor commits only to the sites whose roles they
+      # hold; the broker refuses to start without it. The gate in cms-auth.caddy strips a
       # client-sent Remote-Roles on every route, which is what makes this
       # safe; no group is read.
       - TRUST_REMOTE_ROLES=true

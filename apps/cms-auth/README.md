@@ -10,7 +10,7 @@ reaches the browser.
 Two jobs, both on the `cms-auth.<DOMAIN>` host:
 
 - **`/auth`** — the CMS opens it in a popup. It sits behind the gateway
-  (only people who hold a role on the gateway's CMS app); the broker reads the
+  (only people who hold a site's editing role on the gateway's CMS app); the broker reads the
   editor from the gateway's `Remote-Email` / `Remote-Roles`, trusted only
   alongside the `X-Gateway-Secret` that Caddy injects, and hands the CMS a
   signed, short-lived **session token** (not a GitHub credential) via `postMessage`.
@@ -28,38 +28,38 @@ The commit author's name is built from the editor's email address
 ("jane.citizen@…" becomes "Jane Citizen"), because the gateway knows
 addresses, not display names.
 
-## Enable (automated)
+## Enable
+
+Run the setup on the laptop that holds the owner's age key, from the server
+repository:
 
 ```bash
 bash apps/cms-auth/setup.sh
 ```
 
-`setup.sh` does everything machine-doable and prompts only for what a human must
-provide: it prints a **pre-filled GitHub App creation URL** (Contents:write, no
-webhook), writes `CMS_AUTH_GATEWAY_SECRET` to the root `.env`, generates
-`SESSION_SECRET`, base64-encodes the App private key into the app `.env` (mode
-600), and re-renders the Caddy bundle. You still (a) click *Create* + *Install*
-on the App and paste back three values, and (b) give each editor the CMS
-app's User role, or their site's editing role, on the gateway's CMS app page.
+The setup prints a pre-filled GitHub App creation address (Contents read and
+write, no webhook) and asks for the App ID, the installation ID and the
+downloaded private key. It also asks for the sites' origins, repositories and
+editing roles. It writes every setting straight into the encrypted settings
+with `scripts/set-app-secret.sh`: the broker's settings go to
+`secrets/apps/cms-auth/.env.sops`, and `CMS_AUTH_GATEWAY_SECRET` goes to the
+root `secrets/.env.sops`. It generates `SESSION_SECRET` and the gateway secret
+once and keeps them on later runs, and re-renders the Caddy bundle. No
+plaintext `.env` is written.
 
-### What it automates vs. what stays manual
+Two steps remain for you: commit and push the changes, and give each editor
+their site's editing role on the gateway's CMS app page.
 
-| Step | Automated by `setup.sh` | Manual |
-| --- | --- | --- |
-| GitHub App create/install | pre-filled URL, key→base64, `.env` write | click Create + Install; paste App ID / Installation ID |
-| Gateway secret (root `.env`) | ✅ | — |
-| `SESSION_SECRET`, `.env` assembly, Caddy render | ✅ | — |
-| Editors → a role on the CMS app | — | give each editor a role on the gateway |
+To do it by hand instead, create the GitHub App (Contents read and write,
+installed on the CMS repositories), then set each value with
+`bash scripts/set-app-secret.sh cms-auth <KEY> --prompt`: `ALLOWED_ORIGINS`,
+`ALLOWED_REPOS`, `REPO_ROLES`, `GITHUB_APP_ID`, `GITHUB_APP_INSTALLATION_ID`,
+`GITHUB_APP_PRIVATE_KEY_B64` (the PEM as one line of base64), `COMMITTER_NAME`,
+`COMMITTER_EMAIL` and `SESSION_SECRET` (`openssl rand -hex 32`). Set
+`CMS_AUTH_GATEWAY_SECRET` (`openssl rand -hex 32`) with `--root`, then run
+`bash scaffold/docker/render-caddy-routes.sh`.
 
-### Manual equivalent
-
-If you'd rather do it by hand, the steps `setup.sh` performs are: create the
-GitHub App (Contents R/W, install on the CMS repo → App ID + Installation ID +
-private key); set `CMS_AUTH_GATEWAY_SECRET` (`openssl rand -hex 32`) in the root
-`.env`; fill `apps/cms-auth/.env` (`ALLOWED_ORIGINS`, `ALLOWED_REPOS`,
-`GITHUB_APP_ID`, `GITHUB_APP_INSTALLATION_ID`, `GITHUB_APP_PRIVATE_KEY_B64` =
-`base64 -w0` of the PEM, `COMMITTER_EMAIL`, `SESSION_SECRET` =
-`openssl rand -hex 32`); then `bash scaffold/docker/render-caddy-routes.sh`.
+`bash apps/cms-auth/test-setup.sh` checks the setup against a throwaway key.
 
 ## Point a Hugo site at it
 
@@ -68,13 +68,16 @@ In each site's `static/admin/config.yml` (served at `<site>/admin/`):
 ```yaml
 backend:
   name: github
-  repo: anaes-data-lab/<hugo-site-repo>
+  repo: your-org/<hugo-site-repo>
   branch: main
   base_url: https://cms-auth.<DOMAIN>       # sign-in popup (/auth, gateway-gated)
   api_root: https://cms-auth.<DOMAIN>/api    # commit proxy (author-stamped, bot-committed)
 ```
 
-Then add that site's `admin/` origin to `ALLOWED_ORIGINS` and its repo to
-`ALLOWED_REPOS`, and install the GitHub App on that repo. The `/admin/` page can
-sit behind the site's normal reading gate — editing authority is enforced at the
-broker (the CMS app's roles, and `REPO_ROLES` when set), not at the page.
+Then add that site's `admin/` origin to `ALLOWED_ORIGINS`, its repo to
+`ALLOWED_REPOS`, and an `owner/name=role` entry for it to `REPO_ROLES`. Declare
+the new role in the `scaffold-roles` marker in `cms-auth.caddy`, install the
+GitHub App on the repo, and give the site's editors that role on the gateway's
+CMS app page. The `/admin/` page can sit behind the site's normal reading
+gate, because the broker enforces editing authority: an editor commits only to
+the repositories their CMS roles map to.
