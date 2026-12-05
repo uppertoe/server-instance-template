@@ -17,7 +17,7 @@ services:
     # Multi-arch index digest of ghcr.io/uppertoe/cms-auth:latest (Renovate keeps
     # it current thereafter). Re-pin with:
     #   docker buildx imagetools inspect ghcr.io/uppertoe/cms-auth:latest
-    image: ghcr.io/uppertoe/cms-auth:latest@sha256:3e8b827b2e3c71a095bb4fc97de09274509bffea083415a06bb8ddede769b8c3
+    image: ghcr.io/uppertoe/cms-auth:latest@sha256:8265b24bf8aab632741d5eb73ff146cb370c372d92ed10d4c62ce37a86cad117
     restart: unless-stopped
     env_file:
       # Deployment-specific values + secrets: ALLOWED_ORIGINS, ALLOWED_REPOS,
