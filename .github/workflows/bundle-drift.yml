@@ -1,0 +1,58 @@
+name: Bundle drift
+
+# The cms-auth and orchestrator bundles have one canonical copy, in
+# uppertoe/server-instance-template. This job warns, and never fails, when a
+# server's copy of a shared file differs from the template's main branch.
+# Image lines are ignored, because each server's Renovate moves its own
+# digest pins. Per-server files (sites.yaml, the .caddy routes, the
+# orchestrator's .env.example and README) are not compared.
+
+on:
+  pull_request:
+    paths:
+      - "apps/cms-auth/**"
+      - "apps/orchestrator/**"
+      - ".github/workflows/bundle-drift.yml"
+  schedule:
+    - cron: "40 18 * * 1" # Mon 18:40 UTC (Tue 04:40 AEST)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  drift:
+    # The template is the canonical copy, so it has nothing to compare.
+    if: github.repository != 'uppertoe/server-instance-template'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Compare the shared files with the template
+        run: |
+          set -u
+          base=https://raw.githubusercontent.com/uppertoe/server-instance-template/main
+          drift=0
+          for f in \
+            apps/cms-auth/docker-compose.yml \
+            apps/cms-auth/setup.sh \
+            apps/cms-auth/test-setup.sh \
+            apps/cms-auth/.env.example \
+            apps/cms-auth/README.md \
+            apps/orchestrator/docker-compose.yml; do
+            [ -f "$f" ] || continue
+            if ! curl -fsSL "$base/$f" -o "$RUNNER_TEMP/canonical"; then
+              echo "::warning title=Bundle drift::Could not fetch $f from the template."
+              continue
+            fi
+            if ! diff -u --label "template/$f" --label "$f" \
+                <(grep -vE '^[[:space:]]*image: ' "$RUNNER_TEMP/canonical") \
+                <(grep -vE '^[[:space:]]*image: ' "$f") > "$RUNNER_TEMP/diff"; then
+              drift=1
+              echo "::warning file=$f,title=Bundle drift::$f differs from the template's copy. The job log shows the difference; copy the template's file unless the difference is deliberate."
+              cat "$RUNNER_TEMP/diff"
+            fi
+          done
+          if [ "$drift" = 0 ]; then echo "The shared files match the template."; fi
