@@ -15,8 +15,9 @@ include:
   - apps/ntfy/docker-compose.yml
   # Authentication gateway (passwordless email one-time-code login).
   # To enable: write secrets/apps/auth/.env.sops from apps/auth/.env.example
-  # (set SESSION_SECRET, DATA_ENCRYPTION_KEY, ADMIN_EMAILS, TOTP_SETUP_CODE and
-  # EMAIL_*; see secrets/README.md), then uncomment the line below. See
+  # (bash scripts/setup.sh gateway-keys sets SESSION_SECRET and
+  # DATA_ENCRYPTION_KEY; then set ADMIN_EMAILS, TOTP_SETUP_CODE and EMAIL_*; see
+  # secrets/README.md), then uncomment the line below. See
   # scaffold/docs/07-auth.md.
   # - apps/auth/docker-compose.yml
   # Decap CMS commit broker -- editors sign in through the gateway (above) and commit
