@@ -275,8 +275,9 @@ auth.{$DOMAIN} {
 # except that the gateway never admits a request through a network, and sends
 # a break-glass card to the "no access" page, which offers sign-in. Use it for
 # pages that a computer on the organisation's network must not show to someone
-# who has not signed in, such as rosters or staff phone numbers. Args: app, role. Import it inside a
-# handle block for those paths, like the per-route entrance above:
+# who has not signed in, such as rosters or staff phone numbers. Args: app,
+# role. Import it inside a handle block for those paths, like the per-route
+# entrance above:
 #   import role_gate_person "handbook" "user"
 (role_gate_person) {
 	route {
