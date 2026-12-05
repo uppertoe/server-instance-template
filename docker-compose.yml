@@ -24,5 +24,8 @@ include:
   # bash apps/cms-auth/setup.sh; rename apps/cms-auth/cms-auth.caddy.disabled ->
   # cms-auth.caddy, then uncomment. See apps/cms-auth/README.md.
   # - apps/cms-auth/docker-compose.yml
+  # Site builder for static Hugo sites (hugo-orchestrate) -- ships off, and is
+  # switched on together with its first site. See apps/orchestrator/README.md.
+  # - apps/orchestrator/docker-compose.yml
   # Add one line per app:
   # - apps/myapp/docker-compose.yml

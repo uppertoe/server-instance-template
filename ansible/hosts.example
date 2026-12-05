@@ -8,7 +8,12 @@
 #   ansible-playbook -i ansible/hosts scaffold/ansible/site-quick.yml
 
 [servers]
-myserver ansible_host=YOUR_SERVER_IP
+# provision_data_class says what the server will hold: public, personal or
+# health. Decide it before buying the VPS, because it decides the hosting
+# region: health information needs an Australian region and a disk encrypted
+# at rest (scaffold/docs/03-provisioning-a-server.md, Step 1). provision.sh
+# refuses to run without it.
+myserver ansible_host=YOUR_SERVER_IP provision_data_class=personal
 # To harden a host to CIS Ubuntu 24.04 Level 2 Server, set the flag as a HOST
 # var on the host line (as below) — NOT under [servers:vars]. As an inventory
 # *group* var it would be outranked by the scaffold's playbook group_vars default
@@ -60,16 +65,20 @@ ansible_python_interpreter=/usr/bin/python3
 # only with a documented reason:
 # host_swap_encrypted=false
 #
-# External dead-man's switch: the monitor alarms when pings stop — the one
-# alert on-box ntfy can't send. For a self-hosted Gatus on another machine,
-# point at an external-endpoint (heartbeat.interval ~15m on the Gatus side,
-# and make sure Gatus alerts via a channel independent of this VPS):
+# External dead-man's switch: the monitor alarms when the pings stop, the one
+# alert the on-box ntfy cannot send. Use a hosted monitor: a check at
+# healthchecks.io (the free tier is enough) with a period of 5 minutes and a
+# grace of 15, alerting by email or phone, never through this server's ntfy.
+# Put its ping URL here (plain GET):
+# notify_deadman_url=https://hc-ping.com/REPLACE-WITH-UUID
+# A monitor on a home or office line pages a false outage whenever that line
+# drops; the smoke test warns when the URL is an IP address. A self-hosted
+# Gatus elsewhere also works (an external endpoint plus its token):
 # notify_deadman_url=https://gatus.example/api/v1/endpoints/vps_heartbeat/external?success=true
 # notify_deadman_token=REPLACE_WITH_GATUS_ENDPOINT_TOKEN
-# Or a Healthchecks/Uptime Kuma push URL (plain GET, token in the URL):
-# notify_deadman_url=https://hc-ping.com/REPLACE-WITH-UUID
 # The heartbeat is REQUIRED: provisioning fails when unset. To knowingly run
-# without one (the host's own death becomes invisible):
+# without one (the host's own death becomes invisible), and only with the
+# owner's agreement:
 # notify_deadman_accept_none=true
 #
 # Patch-window reboots (kernel updates only apply after one) happen at 04:30
@@ -77,9 +86,10 @@ ansible_python_interpreter=/usr/bin/python3
 # common_automatic_reboot_time=04:30
 # common_automatic_reboot_enabled=false
 #
-# Off-host tamper-evident log export (ISM-1988: 12-month retention). Create the
-# Object-Locked bucket + write-only IAM user with scripts/aws-logs-setup.py,
-# then paste the values it prints:
+# Off-host tamper-evident log export (ISM-1988: 12-month retention).
+# scripts/aws-logs-setup.py (or provision.sh --aws-logs-*) creates the
+# Object-Locked bucket and write-only IAM user and writes these four lines
+# here itself, without showing the secret:
 # log_export_s3_uri=s3://myorg-vps-logs/logs
 # log_export_aws_access_key_id=AKIA...
 # log_export_aws_secret_access_key=...
