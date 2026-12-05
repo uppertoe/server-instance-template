@@ -3,7 +3,7 @@ services:
     # Pinned by digest (supply-chain control; CI's image-pins job enforces it;
     # the weekly digest-freshness workflow flags drift). The image is distroless
     # and already runs as the nonroot user (65532). See scaffold/docs/08-security-model.md.
-    image: ghcr.io/uppertoe/vps-scaffold-auth:latest@sha256:1eedfd5e1b04089341e5214c9defe67f6f2302716fe86e2ed858e433a1f72051
+    image: ghcr.io/uppertoe/vps-scaffold-auth:latest@sha256:55a23d8180c59be8ca25f72eef565aa53e9cc60f11d0fec3d4cf4eb1e1b29245
     restart: unless-stopped
     # CIS Docker §5 runtime hardening. The auth binary needs no extra capabilities
     # and binds only an internal port behind Caddy.
