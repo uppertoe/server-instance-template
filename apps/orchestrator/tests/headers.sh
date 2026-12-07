@@ -456,7 +456,11 @@ else
     bad "B /admin/: the browser reported a policy violation: $(grep -i 'content security policy\|refused to' "$work/chrome.log" | head -3)"
   else ok; fi
   if [[ "$dom" == *"with GitHub"* ]]; then ok
-  else bad "B /admin/: the content editor did not reach its sign-in screen under the page policy"; fi
+  else
+    bad "B /admin/: the content editor did not reach its sign-in screen under the page policy"
+    printf '  page text: %s\n' "$(printf '%s' "$dom" | sed 's/<[^>]*>/ /g' | tr -s ' \n' ' ' | cut -c1-300)"
+    printf '  browser log: %s\n' "$(grep -iv 'gpu\|dbus\|fontconfig' "$work/chrome.log" | tail -5 | tr '\n' '|' | cut -c1-600)"
+  fi
 fi
 
 printf '\n%d passed, %d failed, %d skipped\n' "$pass" "$fail" "$skip"
