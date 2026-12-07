@@ -320,14 +320,10 @@ the restic configuration under `secrets/backup/`, and the inventory in
 `secrets/recovery.sops`. The strict smoke test reports the set as held in
 SOPS. The rebuild drill is `scaffold/docs/09-recovery.md`.
 
-A server without SOPS packages the same set into one encrypted bundle instead.
-That script must run on the server with `sudo`, because the restic secrets in
-`/etc/restic` are root-only and a laptop bundle silently omits them:
-
-```bash
-ssh -t myserver 'cd /opt/deploy && sudo scripts/make-recovery-bundle.sh'
-scp myserver:'~/recovery-bundle-*.tar.gz.enc' .
-```
+The encrypted recovery bundle of earlier releases was retired on 6 December
+2026, and `make-recovery-bundle.sh` no longer exists. A server that does not
+yet keep its secrets in SOPS adopts SOPS first
+(`scaffold/docs/13-secrets.md`, "Adopting on a server").
 
 ### Off-host log export
 
