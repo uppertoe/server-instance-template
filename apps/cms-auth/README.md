@@ -68,7 +68,7 @@ In each site's `static/admin/config.yml` (served at `<site>/admin/`):
 ```yaml
 backend:
   name: github
-  repo: anaes-data-lab/<hugo-site-repo>
+  repo: <github-org>/<hugo-site-repo>
   branch: main
   base_url: https://cms-auth.<DOMAIN>       # sign-in popup (/auth, gateway-gated)
   api_root: https://cms-auth.<DOMAIN>/api    # commit proxy (author-stamped, bot-committed)
