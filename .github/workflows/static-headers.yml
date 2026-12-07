@@ -31,4 +31,8 @@ jobs:
         with:
           persist-credentials: false
       - name: Run the header tests
+        # Ubuntu's runner kernel stops Chrome from building its own sandbox;
+        # the browser only opens a local fixture.
+        env:
+          CHROME_FLAGS: --no-sandbox
         run: bash apps/orchestrator/tests/headers.sh

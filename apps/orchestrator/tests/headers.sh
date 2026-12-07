@@ -17,6 +17,7 @@
 #                  default: vps-static-site-template at ADMIN_REF, cloned
 #   ADMIN_REF      the commit of vps-static-site-template to clone
 #   SKIP_CMS=1     skip the content editor test
+#   CHROME_FLAGS   extra Chrome flags, such as --no-sandbox on a CI runner
 #
 # Site A imports the scaffold's baseline headers, (static_site_headers) and
 # (error_pages), with a dash-style set of its own Cache-Control headers and a
@@ -449,7 +450,10 @@ elif ! chrome="$(find_chrome)"; then
 else
   prof="$work/chrome-profile"
   mkdir -p "$prof"
-  dom="$("$chrome" --headless=new --disable-gpu --no-first-run --no-default-browser-check \
+  # CHROME_FLAGS adds flags, such as --no-sandbox on a CI runner whose kernel
+  # does not let Chrome build its own sandbox; the page is a local fixture.
+  # shellcheck disable=SC2086
+  dom="$("$chrome" ${CHROME_FLAGS:-} --headless=new --disable-gpu --no-first-run --no-default-browser-check \
           --user-data-dir="$prof" --enable-logging=stderr --v=0 --virtual-time-budget=10000 \
           --dump-dom "http://127.0.0.1:$port_b/admin/" 2>"$work/chrome.log" || true)"
   if grep -qi "content security policy\|refused to" "$work/chrome.log"; then
