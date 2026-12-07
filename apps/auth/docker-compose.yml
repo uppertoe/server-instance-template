@@ -1,3 +1,8 @@
+# Outbound access is enforced (.scaffold-server.yml), so the gateway reaches
+# only the mail relay this server grants it. Before enabling the gateway, put
+# the relay named in apps/auth/.env on a marker line here, for example:
+#   # scaffold-egress: email-smtp.ap-southeast-2.amazonaws.com:587 -- sends sign-in codes
+# (scaffold/docs/04-server-repo.md, "Outbound access").
 services:
   auth:
     # Pinned by digest (supply-chain control; CI's image-pins job enforces it;

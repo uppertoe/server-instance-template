@@ -1,5 +1,8 @@
 # Hugo orchestrator app for a server-instance-template VPS.
 #
+# The orchestrator fetches the sites' repositories from GitHub over HTTPS.
+# scaffold-egress: github.com -- fetches the sites it builds
+#
 # Install: copy this directory to apps/orchestrator/ in your server repo, add
 # `- apps/orchestrator/docker-compose.yml` to the root compose include list,
 # then re-render the committed Caddy bundle:

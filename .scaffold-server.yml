@@ -14,6 +14,14 @@ gateway_ref: 1c5e143637f3a92aca16b934d73d3a824f3a243a
 # source repository's main branch (scripts/check-image-provenance.sh).
 image_provenance: false  # turn on once this server publishes first-party images
 
+# Outbound access: every app reaches only the outside hosts its
+# "# scaffold-egress: <hosts> -- <why>" marker grants, through an egress proxy
+# of its own, and an app that must keep its outbound access carries
+# "# scaffold-egress-open -- <why>" (scaffold/docs/04-server-repo.md,
+# "Outbound access"). An image that declares a host its marker does not grant
+# is held back at deploy.
+egress_enforced: true
+
 # Secrets are SOPS-encrypted under secrets/ (docs/13-secrets.md and
 # secrets/README.md): fail CI if any plaintext secret or env file is tracked.
 secrets_sops: true
