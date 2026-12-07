@@ -16,10 +16,20 @@ docker compose up -d --wait ntfy
 # Read the three named keys as data; never `source` the file. This hook runs
 # as root under vps-deploy while .env is owned by the deploy user, so sourcing
 # it would let a deploy-level write run shell as root (2026-10-31 review).
-env_value() { grep -E "^${2}=" "$1" 2>/dev/null | tail -n 1 | cut -d= -f2- | sed -e "s/^[\"']//" -e "s/[\"']\$//"; }
+# A missing file or key gives an empty value. Under pipefail a bare grep that
+# finds nothing would end the hook, and with it the whole deploy, with grep's
+# status (2 for a missing file), which provision.sh then read as a checkpoint
+# for a person (backbar.run, 2026-12-07).
+env_value() {
+  [ -f "$1" ] || return 0
+  { grep -E "^${2}=" "$1" 2>/dev/null || true; } | tail -n 1 | cut -d= -f2- | sed -e "s/^[\"']//" -e "s/[\"']\$//"
+}
 NTFY_ADMIN_PASSWORD="$(env_value apps/ntfy/.env NTFY_ADMIN_PASSWORD)"
 NTFY_DEPLOY_PASSWORD="$(env_value apps/ntfy/.env NTFY_DEPLOY_PASSWORD)"
 NTFY_DEPLOY_TOPIC="$(env_value apps/ntfy/.env NTFY_DEPLOY_TOPIC)"
+if [ -z "${NTFY_ADMIN_PASSWORD:-}" ]; then
+  echo "ntfy: NTFY_ADMIN_PASSWORD is not set in secrets/apps/ntfy/.env.sops, so no admin user exists and no alert token can be minted. Set it with: openssl rand -base64 33 | bash scripts/set-app-secret.sh ntfy NTFY_ADMIN_PASSWORD" >&2
+fi
 if [ -n "${NTFY_ADMIN_PASSWORD:-}" ]; then
   if add_out=$(docker compose exec -T -e "NTFY_PASSWORD=${NTFY_ADMIN_PASSWORD}" ntfy \
         ntfy user add --role=admin admin 2>&1); then
