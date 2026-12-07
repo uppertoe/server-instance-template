@@ -20,11 +20,80 @@
 	handle_errors {
 		@missing expression {err.status_code} == 404
 		handle @missing {
+			# The headers set for the requested path still apply, so a 404 for
+			# a file with an unlisted extension would download as an
+			# attachment. The site's 404 page is always a page.
+			header -Content-Disposition
+			header Content-Type "text/html; charset=utf-8"
 			root * {args[0]}
 			rewrite * /404.html
 			file_server
 		}
 	}
+}
+
+# Browser headers for a static site, imported by every site block:
+#   import static_site_headers
+# An editor's commit goes live without anyone reading it first, and a file
+# in a site's static folder or beside a page is published as it stands. A
+# browser opens an SVG, XML or other document in the site's own origin and
+# runs script in it, so:
+#   - every file that is not a page or a script is served with a sandbox
+#     Content-Security-Policy, under which nothing in it can run;
+#   - a file whose extension is not on the list below is served as a
+#     download, never as a document;
+#   - every response says nosniff, so the browser keeps to the type sent.
+# A page is a path that ends in .html or a slash. Scripts are left without a
+# policy, because a service worker runs under the policy sent with its own
+# script and would lose its network access. PDFs are left without one too:
+# under the sandbox Chrome's viewer shows nothing, and the viewer runs a
+# PDF's own scripts apart from the site. A directory path, which Caddy
+# redirects or answers with its index page, is never a download.
+(static_site_headers) {
+	header X-Content-Type-Options nosniff
+	@static_not_page {
+		not path_regexp static_page (?i)(\.html|/)$
+		not path_regexp static_script (?i)\.m?js$
+		not path_regexp static_pdf (?i)\.pdf$
+	}
+	header @static_not_page Content-Security-Policy "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:"
+	@static_unlisted {
+		file {
+			try_files {path}
+		}
+		not path_regexp static_listed (?i)\.(html|css|js|mjs|json|xml|svg|png|jpe?g|gif|webp|avif|ico|pdf|woff2?|txt|webmanifest|ya?ml|csv|toml|map)$
+		not path_regexp static_dir /$
+	}
+	header @static_unlisted Content-Type application/octet-stream
+	header @static_unlisted Content-Disposition attachment
+}
+
+# A strict page policy for a site whose pages carry no inline script, such
+# as a site built from the static site template:
+#   import static_page_csp
+# Pages may load scripts only from the site itself, and may not be framed.
+# The content editor at /admin/ compiles its configuration schema at run
+# time, so its own pages (files that exist under /admin/) also allow eval;
+# the owner chose this, and the allowance is kept to those pages.
+(static_page_csp) {
+	@static_csp_page {
+		path_regexp static_csp_page (?i)(\.html|/)$
+		not {
+			path /admin/ /admin/*
+			file {
+				try_files {path} {path}index.html
+			}
+		}
+	}
+	header @static_csp_page Content-Security-Policy "script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+	@static_csp_admin {
+		path /admin/ /admin/*
+		path_regexp static_csp_admin (?i)(\.html|/)$
+		file {
+			try_files {path} {path}index.html
+		}
+	}
+	header @static_csp_admin Content-Security-Policy "script-src 'self' 'unsafe-eval'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'"
 }
 
 # Webhook intake. Each site's GitHub repository sends its push webhook to
