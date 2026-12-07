@@ -3,7 +3,7 @@ services:
     # Pinned by digest (supply-chain control; CI's image-pins job enforces it;
     # the weekly digest-freshness workflow flags drift). The image is distroless
     # and already runs as the nonroot user (65532). See scaffold/docs/08-security-model.md.
-    image: ghcr.io/uppertoe/vps-scaffold-auth:latest@sha256:55a23d8180c59be8ca25f72eef565aa53e9cc60f11d0fec3d4cf4eb1e1b29245
+    image: ghcr.io/uppertoe/vps-scaffold-auth:latest@sha256:4916c462dba4c596efd127d3e472c89906b68843a5b36edc5b83c40ccd91ba74
     restart: unless-stopped
     # CIS Docker §5 runtime hardening. The auth binary needs no extra capabilities
     # and binds only an internal port behind Caddy.
@@ -42,8 +42,19 @@ services:
       # snippets (scaffold docs/07 "Protecting an app"). The gateway needs it
       # to start.
       - APP_ROLES_FILE=/etc/vps-auth/app-roles.tsv
+      # The restore guard (the gateway's README, "Backups and restores";
+      # scaffold docs/gateway-restores.md): a generation and the ledger of
+      # removals, kept on auth_guard below, which the backups leave out. A
+      # restored database is then found, everyone is signed out, and the
+      # removals made since the backup are made again. The renderer refuses
+      # this setting without the volume, because a guard in the container's
+      # own layer would make every recreate look like a rebuild.
+      - RESTORE_GUARD_DIR=/guard
     volumes:
       - auth_data:/data
+      # Never backed up (backup.sh leaves out every *_guard volume); its
+      # ledger/ leaves the box with the logs, never its generation file.
+      - auth_guard:/guard
       # Read-only, and only these generated files (no secrets in them).
       - ../../.generated/caddy/route-access.tsv:/etc/vps-auth/route-access.tsv:ro
       - ../../.generated/caddy/app-roles.tsv:/etc/vps-auth/app-roles.tsv:ro
@@ -80,3 +91,4 @@ services:
 
 volumes:
   auth_data:
+  auth_guard:
