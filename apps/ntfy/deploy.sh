@@ -8,28 +8,54 @@ set -euo pipefail
 # image pinning and runtime controls for declared compose services.
 docker compose up -d --wait ntfy
 
+# Read the three named keys as data; never `source` the file. This hook runs
+# as root under vps-deploy, so sourcing a file would run whatever it holds as
+# root (2026-10-31 review). The reader takes the last assignment of the key,
+# allows an optional `export ` and one pair of surrounding quotes, and leaves
+# the value otherwise untouched.
+env_value() {
+  local file="$1" key="$2" line value
+  [ -f "$file" ] || return 0
+  line="$(grep -E "^[[:space:]]*(export[[:space:]]+)?${key}[[:space:]]*=" "$file" | tail -n 1)" || return 0
+  value="${line#*=}"
+  value="${value#"${value%%[![:space:]]*}"}"
+  value="${value%"${value##*[![:space:]]}"}"
+  case "$value" in
+    \"*\") value="${value#\"}"; value="${value%\"}" ;;
+    \'*\') value="${value#\'}"; value="${value%\'}" ;;
+  esac
+  printf '%s' "$value"
+}
+NTFY_ADMIN_PASSWORD="$(env_value apps/ntfy/.env NTFY_ADMIN_PASSWORD)"
+NTFY_DEPLOY_PASSWORD="$(env_value apps/ntfy/.env NTFY_DEPLOY_PASSWORD)"
+NTFY_DEPLOY_TOPIC="$(env_value apps/ntfy/.env NTFY_DEPLOY_TOPIC)"
+
+# Add an ntfy user, tolerating "already exists". The password reaches the
+# container by name only: it is exported to this one `docker compose exec`
+# and passed as `-e NTFY_PASSWORD`, so it never appears in a command's
+# arguments, which any local user can read from the process list and the
+# audit log records.
+ntfy_user_add() {
+  local password="$1" label="$2" add_out
+  shift 2
+  if add_out=$(NTFY_PASSWORD="$password" docker compose exec -T -e NTFY_PASSWORD ntfy \
+        ntfy user add "$@" 2>&1); then
+    echo "Created ntfy ${label} user."
+  elif printf '%s' "$add_out" | grep -qi 'already exists'; then
+    echo "ntfy ${label} user already present."
+  else
+    printf '%s\n' "$add_out" >&2
+    exit 1
+  fi
+}
+
 # Bootstrap the admin user (password from apps/ntfy/.env) if it is missing.
 # Idempotent by attempting the add and tolerating the "already exists" outcome,
 # rather than pre-checking `ntfy user list`: just after the force-recreate above
 # the container can answer an empty list before its auth DB is ready, which would
 # make the pre-check spuriously add and then abort the whole deploy (set -e).
-# Read the three named keys as data; never `source` the file. This hook runs
-# as root under vps-deploy while .env is owned by the deploy user, so sourcing
-# it would let a deploy-level write run shell as root (2026-10-31 review).
-env_value() { grep -E "^${2}=" "$1" 2>/dev/null | tail -n 1 | cut -d= -f2- | sed -e "s/^[\"']//" -e "s/[\"']\$//"; }
-NTFY_ADMIN_PASSWORD="$(env_value apps/ntfy/.env NTFY_ADMIN_PASSWORD)"
-NTFY_DEPLOY_PASSWORD="$(env_value apps/ntfy/.env NTFY_DEPLOY_PASSWORD)"
-NTFY_DEPLOY_TOPIC="$(env_value apps/ntfy/.env NTFY_DEPLOY_TOPIC)"
 if [ -n "${NTFY_ADMIN_PASSWORD:-}" ]; then
-  if add_out=$(docker compose exec -T -e "NTFY_PASSWORD=${NTFY_ADMIN_PASSWORD}" ntfy \
-        ntfy user add --role=admin admin 2>&1); then
-    echo "Created ntfy admin user."
-  elif printf '%s' "$add_out" | grep -qi 'already exists'; then
-    echo "ntfy admin user already present."
-  else
-    printf '%s\n' "$add_out" >&2
-    exit 1
-  fi
+  ntfy_user_add "$NTFY_ADMIN_PASSWORD" admin --role=admin admin
 fi
 
 # Bootstrap the deploy-trigger user (push-to-deploy: the GitHub deploy-ping
@@ -37,15 +63,7 @@ fi
 # subscribes). Same idempotency pattern as the admin user above. The ACL grant
 # is naturally idempotent.
 if [ -n "${NTFY_DEPLOY_PASSWORD:-}" ] && [ -n "${NTFY_DEPLOY_TOPIC:-}" ]; then
-  if add_out=$(docker compose exec -T -e "NTFY_PASSWORD=${NTFY_DEPLOY_PASSWORD}" ntfy \
-        ntfy user add deploy-trigger 2>&1); then
-    echo "Created ntfy deploy-trigger user."
-  elif printf '%s' "$add_out" | grep -qi 'already exists'; then
-    echo "ntfy deploy-trigger user already present."
-  else
-    printf '%s\n' "$add_out" >&2
-    exit 1
-  fi
+  ntfy_user_add "$NTFY_DEPLOY_PASSWORD" deploy-trigger deploy-trigger
   docker compose exec -T ntfy ntfy access deploy-trigger "${NTFY_DEPLOY_TOPIC}" read-write
   echo "deploy-trigger user has read-write on topic '${NTFY_DEPLOY_TOPIC}'."
 fi
