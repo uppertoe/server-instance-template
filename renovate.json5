@@ -110,30 +110,26 @@
       // the drift check (scripts/check-server-files.sh) would fail the bump.
       // Run its fix mode in the branch so the PR carries the rewritten files;
       // the command is allowlisted in the fleet runner's config.js.
+      // The verified command (scaffold docs/12, "What the scaffold bump runs")
+      // runs the scaffold's own script only from a clean checkout of a commit
+      // on the scaffold's main, never this repository's shim.
       "postUpgradeTasks": {
-        "commands": ["bash scripts/check-server-files.sh --fix"],
+        "commands": ["bash -c 'set -eu; test ! -L scaffold; prefix=\"$(git -C scaffold rev-parse --show-prefix)\"; test -z \"$prefix\"; dirty=\"$(git -C scaffold status --porcelain --ignored --untracked-files=all)\"; test -z \"$dirty\"; git -C scaffold fetch --quiet --no-tags https://github.com/uppertoe/vps-base-template.git main; git -C scaffold merge-base --is-ancestor HEAD FETCH_HEAD; exec bash scaffold/scripts/server/check-server-files.sh --fix'"],
         "fileFilters": ["**/*"],
         "executionMode": "branch",
       },
     },
     {
-      "description": "Automerge action pin/digest updates immediately",
+      "description": "GitHub Actions updates are high risk: never automerged",
       "matchManagers": ["github-actions"],
       "matchUpdateTypes": ["digest", "pin", "pinDigest"],
-      "automerge": true,
+      "automerge": false,
     },
     {
-      // GitHub Actions VERSION bumps (incl. majors) automerge too — a CI-action
-      // change is low-risk and trivially revertible (it never touches the
-      // running stack), so it doesn't warrant a maintenance-day gate. A 3-day
-      // settle lets a bad release get yanked before we adopt it. NOTE: this is
-      // deliberately github-actions ONLY — docker image / DB majors (e.g.
-      // postgres 16->18) stay HUMAN-gated (no automerge rule covers them), they
-      // can carry breaking data migrations that need a person.
-      "description": "Automerge github-actions version bumps incl. majors (3-day settle)",
+      "description": "GitHub Actions releases wait 14 days",
       "matchManagers": ["github-actions"],
-      "matchUpdateTypes": ["major", "minor", "patch"],
-      "minimumReleaseAge": "3 days",
+      "matchUpdateTypes": ["major", "minor", "patch", "replacement"],
+      "minimumReleaseAge": "14 days",
       "automerge": true,
     },
     // The sign-in gateway guards every app, so each new release gets a
