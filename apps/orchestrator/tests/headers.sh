@@ -243,7 +243,9 @@ decoded_path() {
 # Content types that a browser never runs as a document, whatever the path.
 inert_type() {
   case "$1" in
-    text/plain*|text/css*|image/png*|image/jpeg*|image/gif*|image/webp*|image/avif*|image/x-icon*|image/vnd.microsoft.icon*|font/*|application/font-*|application/json*|application/manifest+json*|text/csv*) return 0 ;;
+    # application/pdf: Chrome's viewer shows nothing under the sandbox policy
+    # (design correction 4), and it runs a PDF's scripts apart from the site.
+    application/pdf*|text/plain*|text/css*|image/png*|image/jpeg*|image/gif*|image/webp*|image/avif*|image/x-icon*|image/vnd.microsoft.icon*|font/*|application/font-*|application/json*|application/manifest+json*|text/csv*) return 0 ;;
   esac
   return 1
 }
@@ -311,7 +313,9 @@ expect_page_csp() {
   fetch "$1" "$2"
   local c; c="$(csp)"
   local missing=""
-  for d in "script-src 'self'" "object-src 'none'" "base-uri 'none'" "frame-ancestors 'self'"; do
+  # frame-ancestors 'none' keeps today's X-Frame-Options DENY behaviour
+  # (design correction 5); only the content editor at /admin/ uses 'self'.
+  for d in "script-src 'self'" "object-src 'none'" "base-uri 'none'" "frame-ancestors 'none'"; do
     [[ "$c" == *"$d"* ]] || missing+="[$d] "
   done
   if [[ -z "$missing" && "$c" != *sandbox* ]]; then ok
@@ -336,15 +340,17 @@ done
 # --- 2. the sandbox policy, by the design's path rule ------------------------------
 for s in A B; do
   for p in /pic.svg '/pic.svg?x=.html' '/pic.svg?x=.js' /pic%2esvg /pic.sv%67 /U.SVG /a.html.svg /data.xml \
-           /members/pic.svg /images/logo.svg /feed.json /app.webmanifest /style.css /pic.png /doc.pdf \
-           /robots.txt /font.woff2 /page.htm; do
+           /members/pic.svg /images/logo.svg /feed.json /app.webmanifest /style.css /pic.png \
+           /robots.txt /font.woff2 /page.htm /config.yml /notes.csv; do
     expect_sandboxed "$s" "$p"
   done
 done
 
 # --- 3. downloads for extensions outside the allowlist -----------------------------
+# YAML, CSV and TOML are on the allowlist (design correction 3), as data files
+# the static site template accepts; they are sandboxed above instead.
 for s in A B; do
-  for p in /noext /index.xhtml /schema.xsd /grammar.rng '/trail.svg.' /shell.php /config.yml /notes.csv; do
+  for p in /noext /index.xhtml /schema.xsd /grammar.rng '/trail.svg.' /shell.php; do
     expect_download "$s" "$p"
   done
 done
@@ -358,7 +364,7 @@ done
 for s in A B; do
   # A service worker runs under the policy sent with its own script, so it
   # must get none; nor may any other script.
-  for p in /sw.js /main.js /mod.mjs; do expect_no_csp "$s" "$p"; done
+  for p in /sw.js /main.js /mod.mjs /doc.pdf; do expect_no_csp "$s" "$p"; done
   fetch "$s" /sw.js
   if [[ "$(hval cache-control)" == no-cache ]]; then ok
   else bad "$s /sw.js: the site's own Cache-Control was lost: [$(hval cache-control | tr '\n' '|')]"; fi
@@ -395,6 +401,23 @@ done
 sc="$(directive script-src)"
 if [[ "$sc" == "script-src "* && "$sc" != *" *"* && "$sc" != *"https:"* && "$sc" != *"http:"* && "$sc" != *"data:"* ]]; then ok
 else bad "B /admin/: the editor's script-src must stay narrow: [$c]"; fi
+
+# --- 5b. the editor's eval allowance is on /admin/ pages and nowhere else ------
+# The owner's decision: /admin/ alone may run eval, for the content editor;
+# every other response, on either site, must not allow it.
+for s in A B; do
+  for p in "${paths[@]}" /admin/index.html '/admin/?x=1' /admin /admin/config.yml /admin/missing/; do
+    fetch "$s" "$p"
+    c="$(csp)"
+    dp="$(decoded_path "$p")"
+    if [[ "$s" == B && ( "$dp" == /admin/ || "$dp" == /admin/index.html ) && "$status" == 200 ]]; then
+      if [[ "$(directive script-src)" == "script-src 'self' 'unsafe-eval'" ]]; then ok
+      else bad "B $p: the content editor's page must allow eval, and only that: [$c]"; fi
+    elif [[ "$c" == *unsafe-eval* ]]; then
+      bad "$s $p ($status): eval is allowed outside the content editor's pages: [$c]"
+    else ok; fi
+  done
+done
 
 # --- 6. error pages -------------------------------------------------------------
 for s in A B; do

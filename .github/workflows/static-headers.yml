@@ -1,0 +1,34 @@
+name: Static site headers
+
+# The static sites' browser headers, the (static_site_headers) and
+# (static_page_csp) snippets in apps/orchestrator, tested against the pinned
+# Caddy image and, for the content editor, the runner's Chrome. Runs only when
+# the orchestrator app or the test changes.
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "apps/orchestrator/**"
+      - ".github/workflows/static-headers.yml"
+  pull_request:
+    paths:
+      - "apps/orchestrator/**"
+      - ".github/workflows/static-headers.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  headers:
+    name: Static site headers
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Run the header tests
+        run: bash apps/orchestrator/tests/headers.sh
