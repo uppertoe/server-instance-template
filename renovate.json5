@@ -14,11 +14,8 @@
   // plus check-server-files.sh --fix; a digest bump inside one fails CI as drift.
   "ignorePaths": [
     ".github/workflows/ci.yml",
-    ".github/workflows/container-security.yml",
     ".github/workflows/secret-scan.yml",
     ".github/workflows/deploy-ping.yml",
-    ".github/workflows/digest-freshness.yml",
-    ".github/workflows/maintenance-day.yml",
     ".github/workflows/codeql.yml",
     ".github/workflows/scorecard.yml",
     ".github/workflows/update-pipeline-freshness.yml",

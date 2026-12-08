@@ -343,10 +343,10 @@ your admin credentials.
 ### Keeping images current
 
 Every compose image is pinned by digest, and CI's `static-checks` job refuses
-an unpinned one. Two things keep the pins current. The weekly **Digest
-Freshness** workflow compares each pin with the registry and opens an issue on
-drift (`bash scripts/check-digest-freshness.sh` runs the same check locally).
-A self-hosted Renovate runner, driven by a fleet GitHub App, opens the bump
+an unpinned one. Two things keep the pins current. The server's own
+`vps-image-age` check reports an image that has fallen behind, and the scaffold's
+`scaffold/scripts/server/check-digest-freshness.sh` compares every pin with its
+registry when you run it by hand. A self-hosted Renovate runner, driven by a fleet GitHub App, opens the bump
 PRs: third-party digest bumps and scaffold bumps automerge once CI is green,
 version bumps of images wait for a person. The committed `renovate.json5` is
 configured for that runner, and its `postUpgradeTasks` entry (which only a

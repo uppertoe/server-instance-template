@@ -1,7 +1,7 @@
 services:
   auth:
     # Pinned by digest (supply-chain control; CI's image-pins job enforces it;
-    # the weekly digest-freshness workflow flags drift). The image is distroless
+    # the on-box vps-image-age check flags drift). The image is distroless
     # and already runs as the nonroot user (65532). See scaffold/docs/08-security-model.md.
     image: ghcr.io/uppertoe/vps-scaffold-auth:latest@sha256:4916c462dba4c596efd127d3e472c89906b68843a5b36edc5b83c40ccd91ba74
     restart: unless-stopped
@@ -15,6 +15,11 @@ services:
     env_file:
       - path: ./.env
         required: false # keep `docker compose config` valid in CI without a real .env
+      # The server's ntfy address and a write-only gateway-bot token, written
+      # on the box by the scaffold's notify role (vps-gateway-alerts). Absent
+      # on a server with no ntfy, and the gateway still starts.
+      - path: /etc/vps-scaffold/gateway-alerts.env
+        required: false
     environment:
       - DOMAIN=${DOMAIN}
       # Soft heap target below mem_limit (128m): Go collects harder as the
