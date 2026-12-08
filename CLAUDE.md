@@ -6,6 +6,8 @@ a hardened host running Docker and a Caddy reverse proxy in front of a few
 web-app containers. The reference manual is `scaffold/docs/01`–`16`; point
 the user there rather than re-explaining it.
 
+The [Backbar charter](https://github.com/uppertoe/vps-base-template/blob/main/docs/charter.md) sets out the principles that every change keeps, and says which changes an agent decides alone, which need an independent review and which need the approval of this server's owner.
+
 ## Setting up a new server
 
 Run `bash scripts/setup.sh` and work through what it reports, in order. It
