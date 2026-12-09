@@ -1,8 +1,9 @@
 # Security Policy
 
-This is the server-instance template of the vps-scaffold platform. Hardening,
-audit tooling and the security model live in the
-[vps-base-template](https://github.com/uppertoe/vps-base-template) scaffold
+This is the server-instance template of Backbar, the starting point for each
+server's Theatre. Hardening,
+audit tooling and the security model live in
+[Machine](https://github.com/uppertoe/vps-base-template), the scaffold
 (the `scaffold/` submodule); instance-side code here covers the compose stack,
 deploy hooks and CI gates.
 
