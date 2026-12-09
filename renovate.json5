@@ -1,159 +1,63 @@
 {
-  // Renovate config. JSON5 (comments allowed) — see the FIRST-PARTY list below,
-  // which is the one part you edit as you add your own apps.
+  // Renovate config. JSON5 (comments allowed). The shared rules live in the
+  // scaffold's preset (renovate/server.json5 in vps-base-template): no Postgres
+  // major updates, image digests grouped and merged once CI is green, the
+  // verified command after a scaffold bump, staged GitHub Actions updates, the
+  // gateway held for a reviewed pin, and the ignorePaths for the workflow
+  // copies the scaffold manages. The preset is read at the release tag on the
+  // end of the line below, which is the scaffold's own tag:
+  // scaffold/scripts/server/check-server-files.sh --fix rewrites it on each
+  // scaffold bump, and the check fails when it differs. Only what belongs to
+  // this server is kept here:
+  // the FIRST-PARTY rule below, which is the one part you edit as you add your
+  // own apps, and anything else this server needs beyond the shared rules.
+  // scaffold/docs/12-applying-scaffold-updates.md ("The shared Renovate
+  // preset") says how a rule here combines with the preset's.
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended"],
-  "labels": ["dependencies"],
-  // Private first-party images need a read:packages token for digest lookups;
-  // it lives in the self-hosted runner's global config, never in this file.
-  // A manually closed digest PR is recreated on the next run, so a one-off
-  // close never permanently stops auto-deploys (top level: not honoured
-  // inside packageRules).
-  "recreateWhen": "always",
-  // The scaffold-managed workflow copies change only through a scaffold bump
-  // plus check-server-files.sh --fix; a digest bump inside one fails CI as drift.
-  "ignorePaths": [
-    ".github/workflows/ci.yml",
-    ".github/workflows/secret-scan.yml",
-    ".github/workflows/deploy-ping.yml",
-    ".github/workflows/codeql.yml",
-    ".github/workflows/scorecard.yml",
-    ".github/workflows/update-pipeline-freshness.yml",
+  "extends": [
+    "config:recommended",
+    "github>uppertoe/vps-base-template//renovate/server.json5#v2026.12.09.6",
   ],
-  // A timestamp-less release (every Docker digest) counts as stable, so a
-  // minimumReleaseAge rule can never turn into "never".
-  "minimumReleaseAgeBehaviour": "timestamp-optional",
+  // Registry credential for PRIVATE first-party images lives in the
+  // SELF-HOSTED RUNNER's global config (your renovate-runner repo ->
+  // config.js hostRules, fed by its GHCR_READ_TOKEN Actions secret; a
+  // classic PAT with read:packages only). Repo configs cannot hold secrets.
   "packageRules": [
-    // Postgres majors need a planned dump and restore: Postgres will not open
-    // a data directory written by an older major. Renovate stops proposing
-    // them; a planned upgrade changes the tag by hand.
-    {
-      "description": "No Postgres major updates (planned dump and restore only)",
-      "matchPackageNames": ["postgres"],
-      "matchUpdateTypes": ["major"],
-      "enabled": false,
-    },
-    // Digest-pin every Docker image. Migrated from the top-level `docker`
-    // config to this packageRule form (matchCategories) per Renovate's config
-    // migration — same effect, current schema.
-    {
-      "matchCategories": ["docker"],
-      "pinDigests": true,
-    },
-
-    // ── THIRD-PARTY images ──────────────────────────────────────────────
-    // Pin + group digest bumps and automerge them once repo CI is green.
-    // NO minimumReleaseAge here: Renovate cannot date a Docker digest ("digest
-    // update of <image> has no releaseTimestamp to age against"), and with the
-    // default timestamp-required behaviour an undated update stays pending
-    // forever — the old 3-day "cooldown" silently froze third-party digest
-    // bumps from 2026-07-21 to 2026-09-05. A digest bump is a rebuild of the
-    // same tag, so the settle window buys little; compose-smoke and the
-    // container-security scan remain the gate. Version bumps of these images
-    // are human-gated (no automerge rule covers them) — which only holds for
-    // images pinned to a VERSION tag. A `latest` tag turns every upstream
-    // release, majors included, into a "digest bump" that automerges, so the
-    // third-party images are pinned to versions (ntfy v2.x, postgres, redis);
-    // Renovate then proposes version bumps as ordinary PRs.
-    {
-      "description": "Regex-managed digest pins ride the same automerge as compose pins",
-      "matchManagers": ["custom.regex"],
-      "matchUpdateTypes": ["digest", "pin", "pinDigest"],
-      "groupName": "docker image digests",
-      "automerge": true,
-    },
-    {
-      "description": "Group Docker image digest bumps so base-image CVE fixes flow through in one PR",
-      "matchManagers": ["docker-compose", "dockerfile"],
-      "matchUpdateTypes": ["digest", "pin", "pinDigest"],
-      "groupName": "docker image digests",
-      "automerge": true,
-    },
-
     // ── FIRST-PARTY apps ────────────────────────────────────────────────
-    // Our own images are already gated by their own repo CI before they publish.
-    // A match here wins over the rules above (later rules override earlier ones).
+    // Our own images are already gated by their own repo CI before they publish,
+    // so there is nothing to let settle: they update at once, in their own
+    // group. A rule here comes after the preset's rules, so it wins over them;
+    // minimumReleaseAge of 0 days is what lifts the preset's 3-day wait for
+    // third-party digests from these images.
     //
     //   >>> EDIT THIS LIST when you deploy a new app of your own <<<
-    //   Each entry is a Renovate package-name glob:
+    //   Each entry is a Renovate package-name glob (these are the same owners
+    //   as first_party_owners in .scaffold-server.yml):
     //     "ghcr.io/<you>/**"  — a whole registry namespace (covers everything under it)
     //     "**/<app-name>"     — one named app, wherever it's hosted
     //     "<exact/name>"      — a single exact image name
+    //   Keep the "!" entry: it leaves the sign-in gateway out of this rule, so
+    //   the preset's hold on the gateway (a reviewed, hand-made pin) still
+    //   applies. Without it this rule would automerge the gateway.
     {
-      "description": "First-party app images update in their own group",
+      "description": "First-party app images update immediately, in their own group (skip the third-party wait)",
       "matchDatasources": ["docker"],
       "matchPackageNames": [
-        "ghcr.io/uppertoe/**", // the scaffold's own images: vps-scaffold-auth, hugo-orchestrate, kanban-gateway-signin
-        // "ghcr.io/<your-org>/**", // add your own namespace or app names here
+        "ghcr.io/uppertoe/**", // our GHCR namespace — covers cms-auth, hugo-orchestrate, narrator, etc.
+        "**/anaes-data-lab", // named first-party app, if ever hosted outside the namespace
+        "!ghcr.io/uppertoe/vps-scaffold-auth", // the gateway: held by the preset
       ],
       "matchUpdateTypes": ["digest", "pin", "pinDigest"],
+      "minimumReleaseAge": "0 days",
       // Own group, NOT the shared "docker image digests" one: a grouped PR
-      // only automerges when every member's status is green, so a first-party
-      // CVE fix would otherwise wait on whatever third-party member is red.
+      // only automerges when every member's status is green, so first-party
+      // CVE fixes would otherwise sit behind a third-party digest still
+      // serving its 3-day stability window.
       "groupName": "first-party image digests",
       "automerge": true,
       // Main moves most days, so a PR rebased on every run never reaches the
-      // merge step (open a week without merging, 2026-10-26 to 11-02). Rebase
-      // only when it conflicts; a behind-but-clean PR merges.
+      // merge step. Rebase only when it conflicts; a behind-but-clean PR merges.
       "rebaseWhen": "conflicted",
-    },
-
-    {
-      "description": "Scaffold submodule bumps: automerge once repo CI proves the merged stack boots",
-      "matchManagers": ["git-submodules"],
-      "automerge": true,
-      // A pointer bump moves only the submodule. Three workflow callers embed
-      // the scaffold commit and the shims must match the canonical copies, so
-      // the drift check (scripts/check-server-files.sh) would fail the bump.
-      // Run its fix mode in the branch so the PR carries the rewritten files;
-      // the command is allowlisted in the fleet runner's config.js.
-      // The verified command (scaffold docs/12, "What the scaffold bump runs")
-      // runs the scaffold's own script only from a clean checkout of a commit
-      // on the scaffold's main, never this repository's shim.
-      "postUpgradeTasks": {
-        "commands": ["bash -c 'set -eu; test ! -L scaffold; prefix=\"$(git -C scaffold rev-parse --show-prefix)\"; test -z \"$prefix\"; dirty=\"$(git -C scaffold status --porcelain --ignored --untracked-files=all)\"; test -z \"$dirty\"; git -C scaffold fetch --quiet --no-tags https://github.com/uppertoe/vps-base-template.git main; git -C scaffold merge-base --is-ancestor HEAD FETCH_HEAD; exec bash scaffold/scripts/server/check-server-files.sh --fix'"],
-        "fileFilters": ["**/*"],
-        "executionMode": "branch",
-      },
-    },
-    {
-      "description": "GitHub Actions updates are high risk: never automerged",
-      "matchManagers": ["github-actions"],
-      "matchUpdateTypes": ["digest", "pin", "pinDigest"],
-      "automerge": false,
-    },
-    {
-      "description": "GitHub Actions releases wait 14 days",
-      "matchManagers": ["github-actions"],
-      "matchUpdateTypes": ["major", "minor", "patch", "replacement"],
-      "minimumReleaseAge": "14 days",
-      "automerge": true,
-    },
-    // The sign-in gateway guards every app, so each new release gets a
-    // security pass and is pinned by hand. Renovate still opens the PR, and
-    // Renovate Automerge leaves it alone because it is not marked automerge.
-    {
-      "description": "Hold the auth gateway's image for a reviewed, hand-made pin",
-      "matchPackageNames": ["ghcr.io/uppertoe/vps-scaffold-auth"],
-      "automerge": false,
-      // Its own pull request. Renovate automerges a group only if every
-      // member may automerge, so in the first-party group a new gateway build
-      // would hold every app update back until the gateway was pinned by hand.
-      "groupName": "sign-in gateway",
-    },
-  ],
-  "git-submodules": {
-    "enabled": true,
-  },
-  "customManagers": [
-    {
-      "customType": "regex",
-      "description": "Digest-pinned scanner images in workflow docker-run lines",
-      "managerFilePatterns": ["/^\\.github/workflows/.+\\.ya?ml$/"],
-      "matchStrings": [
-        "(?<depName>[a-z0-9][a-z0-9._/-]*?):(?<currentValue>[a-zA-Z0-9][a-zA-Z0-9._-]*)@(?<currentDigest>sha256:[a-f0-9]{64})",
-      ],
-      "datasourceTemplate": "docker",
     },
   ],
 }
