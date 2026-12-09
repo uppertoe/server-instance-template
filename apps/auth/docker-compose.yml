@@ -15,11 +15,10 @@ services:
     env_file:
       - path: ./.env
         required: false # keep `docker compose config` valid in CI without a real .env
-      # The server's ntfy address and a write-only gateway-bot token, written
-      # on the box by the scaffold's notify role (vps-gateway-alerts). Absent
-      # on a server with no ntfy, and the gateway still starts.
-      - path: /etc/vps-scaffold/gateway-alerts.env
-        required: false
+      # The server's ntfy address and a write-only gateway-bot token reach the
+      # gateway through this same file: each deploy appends them to the
+      # rendered .env (scaffold docs/07, "Operator alerts from the gateway").
+      # No path outside this folder belongs here; the stack gate refuses one.
     environment:
       - DOMAIN=${DOMAIN}
       # Soft heap target below mem_limit (128m): Go collects harder as the
