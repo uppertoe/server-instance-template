@@ -4,8 +4,11 @@
   // major updates, image digests grouped and merged once CI is green, the
   // verified command after a scaffold bump, staged GitHub Actions updates, the
   // gateway held for a reviewed pin, and the ignorePaths for the workflow
-  // copies the scaffold manages. Renovate reads the preset from the scaffold's
-  // main branch at each run. Only what belongs to this server is kept here:
+  // copies the scaffold manages. The preset is read at the release tag on the
+  // end of the line below, which is the scaffold's own tag:
+  // scaffold/scripts/server/check-server-files.sh --fix rewrites it on each
+  // scaffold bump, and the check fails when it differs. Only what belongs to
+  // this server is kept here:
   // the FIRST-PARTY rule below, which is the one part you edit as you add your
   // own apps, and anything else this server needs beyond the shared rules.
   // scaffold/docs/12-applying-scaffold-updates.md ("The shared Renovate
@@ -13,7 +16,7 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "config:recommended",
-    "github>uppertoe/vps-base-template//renovate/server.json5",
+    "github>uppertoe/vps-base-template//renovate/server.json5#v2026.12.09.6",
   ],
   // Registry credential for PRIVATE first-party images lives in the
   // SELF-HOSTED RUNNER's global config (your renovate-runner repo ->
