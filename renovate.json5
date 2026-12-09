@@ -83,7 +83,7 @@
       "description": "First-party app images update in their own group",
       "matchDatasources": ["docker"],
       "matchPackageNames": [
-        "ghcr.io/uppertoe/**", // the scaffold's own images: vps-scaffold-auth, hugo-orchestrate, kanban-gateway-signin
+        "ghcr.io/uppertoe/**", // the scaffold's own images: vps-scaffold-auth, the site builder, kanban-gateway-signin
         // "ghcr.io/<your-org>/**", // add your own namespace or app names here
       ],
       "matchUpdateTypes": ["digest", "pin", "pinDigest"],
