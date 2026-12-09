@@ -43,6 +43,9 @@ dead-man's-switch covers "the box itself stopped." You want both.
 
 - `NTFY_AUTH_DEFAULT_ACCESS=deny-all` — topics are private; publish/subscribe
   require a token. Keep the topic name unguessable too.
+- Caddy refuses `POST`/`PATCH` on `/v1/account/token` and `POST` on
+  `/v1/account/login`, the calls that mint a token, so a leaked token can be
+  revoked for good. Make tokens on the box with `ntfy token add`.
 - Hardened per CIS Docker §5 (non-root, cap_drop ALL, no-new-privileges,
   read-only rootfs, mem/pids limits, healthcheck).
 - The publish port is bound to `127.0.0.1` only; remote access is HTTPS via Caddy.

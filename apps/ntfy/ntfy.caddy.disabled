@@ -10,7 +10,21 @@ ntfy.{$DOMAIN} {
 	# A public site has no guard to strip the gateway session cookie; drop the
 	# estate-wide cookie and any client-sent Remote-* headers before they reach
 	# the container (see strip_public in apps/auth/auth.caddy).
-	reverse_proxy ntfy:8080 {
-		import strip_public
+	# A token can mint more tokens: POST and PATCH on /v1/account/token, and
+	# POST on /v1/account/login, each return a new token that no revocation of the
+	# original reaches. No ntfy setting turns these off, so they are refused here.
+	# Phones, the browser app and publishers use none of them. Tokens are made
+	# on the box with: docker exec ntfy ntfy token add <user>
+	@mint {
+		method POST PATCH
+		path /v1/account/token /v1/account/login
+	}
+	handle @mint {
+		respond "Token creation is disabled on this server." 403
+	}
+	handle {
+		reverse_proxy ntfy:8080 {
+			import strip_public
+		}
 	}
 }
