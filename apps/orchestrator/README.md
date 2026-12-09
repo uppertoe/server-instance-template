@@ -1,10 +1,10 @@
 # apps/orchestrator: the site builder
 
-The site builder ([hugo-orchestrate](https://github.com/uppertoe/hugo-orchestrate))
+The site builder (the [orchestrator](https://github.com/uppertoe/hugo-orchestrate))
 builds each Hugo site from its GitHub repository when the server starts and on
 every push, and Caddy serves the result. A static site made from
 [vps-static-site-template](https://github.com/uppertoe/vps-static-site-template)
-runs here. These files are the bundle from hugo-orchestrate's
+runs here. These files are the bundle from the orchestrator's
 `deploy/apps/orchestrator/`, and the app ships switched off.
 
 The app is switched on together with its first site, because the builder
@@ -60,5 +60,5 @@ covers it.
   no backup.
 - The settings live only in `secrets/apps/orchestrator/.env.sops`. Never
   write `apps/orchestrator/.env` on the server; the deploy writes it.
-- To take a newer bundle, compare these files with hugo-orchestrate's
+- To take a newer bundle, compare these files with the orchestrator's
   `deploy/apps/orchestrator/` and keep the sites you have added.
