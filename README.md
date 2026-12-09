@@ -4,9 +4,13 @@
 
 > Replace this heading with your server name and delete this line.
 
+`[name]` is a Backbar instance. Backbar is a platform that lets small organisations run small, secure and inexpensive apps built largely with AI help, and this repository is the
+instance's Theatre: it holds the server's own choices and runs its own Gas apps
+and Block sites. [How it fits together](https://github.com/uppertoe/vps-base-template/blob/main/design-docs/how-it-fits-together.md) describes the whole platform.
+
 VPS implementation for `[name]`. It uses [vps-base-template](https://github.com/uppertoe/vps-base-template)
 for the infrastructure: Ansible provisioning and hardening, Docker, the Caddy
-base configuration, the deploy wrapper and the shared CI. That scaffold is the
+base configuration, the deploy wrapper and the shared CI. Machine is the
 `scaffold/` submodule, and its `docs/` directory is the reference manual.
 
 ---
