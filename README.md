@@ -251,10 +251,11 @@ default.
 
 To enable it, write `secrets/apps/auth/.env.sops` from `apps/auth/.env.example`
 (at least `SESSION_SECRET`, `DATA_ENCRYPTION_KEY`, `ADMIN_EMAILS`,
-`TOTP_SETUP_CODE` and the `EMAIL_*` settings; `scripts/aws-ses-setup.py`
-writes the email settings for Amazon SES), uncomment the `apps/auth`
-include in `docker-compose.yml`, point `auth.<your-domain>` at the server and
-deploy. The first administrator signs in by email, then enters
+`TOTP_SETUP_CODE` and the `EMAIL_*` settings). `bash scripts/setup.sh
+gateway-keys` generates `SESSION_SECRET` and `DATA_ENCRYPTION_KEY` without
+showing them, and `scripts/aws-ses-setup.py` writes the email settings for
+Amazon SES. Then uncomment the `apps/auth` include in `docker-compose.yml`,
+point `auth.<your-domain>` at the server and deploy. The first administrator signs in by email, then enters
 `TOTP_SETUP_CODE` at the admin door to set up an authenticator. Guard an app
 with `import role` as shown above. Admin two-factor, the break-glass cards
 and a local end-to-end test are described in
