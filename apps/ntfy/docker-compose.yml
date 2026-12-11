@@ -1,3 +1,7 @@
+# ntfy publishes the loopback port the host's alerts post to, which an
+# internal network cannot do, and forwards iPhone notifications through
+# ntfy.sh, so it keeps its outbound access as a recorded exception.
+# scaffold-egress-open -- publishes the loopback port the host's alerts post to
 services:
   # One-shot volume initialiser: fresh named volumes are root-owned, and the
   # hardened ntfy below runs as 10011, so without this it dies at startup
