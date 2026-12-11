@@ -83,6 +83,13 @@ services:
     oom_score_adj: -800
     mem_limit: 128m
     pids_limit: 128
+    # Before the deploy replaces this container, it runs the gateway's
+    # settings check with the new image and the rendered settings (scaffold
+    # docs/04, "A pre-deploy check"). If the check finds a problem, the
+    # running gateway is not replaced and keeps serving, and one alert quotes
+    # the problem. An image older than -check-config is deployed unchecked.
+    labels:
+      vps-scaffold.deploy.precheck: "-check-config"
     healthcheck:
       test: ["CMD", "/app", "-healthcheck"]
       interval: 15s
