@@ -98,20 +98,22 @@
 
 # Webhook intake. Each site's GitHub repository sends its push webhook to
 # https://hooks.<domain>/webhook/<slug>, with content type application/json and
-# the site's webhook secret. The build status page at /status needs the
-# gateway's Hooks app with the User role. Every other path is answered 404
-# behind the same guard, so a visitor who has not signed in learns nothing
-# about which paths exist.
+# the site's webhook secret. The build status page at /status, and /healthz
+# and /readyz, need the gateway's Hooks app with the User role; the
+# container's own health check does not pass through Caddy. Every other path
+# is answered 404 behind the same guard, so a visitor who has not signed in
+# learns nothing about which paths exist.
 # scaffold-app: hooks
 # scaffold-app-label: "Hooks"
 hooks.{$DOMAIN} {
-	handle /status {
+	@status path /status /healthz /readyz
+	handle @status {
 		import role "hooks" "user" orchestrator:8080
 	}
 
-	@orchestrator path /webhook/* /healthz /readyz
+	@orchestrator path /webhook/*
 	handle @orchestrator {
-		# scaffold-lint: open-path -- /webhook/* /healthz /readyz: GitHub signs each webhook delivery and the orchestrator checks the signature
+		# scaffold-lint: open-path -- /webhook/*: GitHub signs each webhook delivery and the orchestrator checks the signature
 		reverse_proxy orchestrator:8080 {
 			import strip_public
 		}
