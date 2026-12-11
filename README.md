@@ -66,10 +66,12 @@ Two of those are decisions a person makes before anything is bought:
   email through SES. A new SES account sends only to verified addresses
   until production access is granted in the SES console.
 
-Create the VPS (Ubuntu 24.04 LTS, 2 GB of memory or more), add its alias to
-`~/.ssh/config` with `User deploy`, copy the inventory
-(`cp ansible/hosts.example ansible/hosts`), and point the domain and every
-site host at it with unproxied A records. When the checklist passes:
+Create the VPS (Ubuntu 24.04 LTS, sized for its apps as
+`scaffold/docs/03-provisioning-a-server.md` Step 1 describes), add its alias
+to `~/.ssh/config`, copy the inventory (`cp ansible/hosts.example
+ansible/hosts`) and set `deploy_repo_url` in it to this repository's SSH URL,
+and point the domain and every site host at it with unproxied A records.
+When the checklist passes:
 
 ```bash
 ansible-galaxy collection install -r scaffold/ansible/requirements.yml   # once per machine
@@ -79,17 +81,19 @@ scripts/provision.sh myserver --aws-profile my-aws-admin \
   --aws-logs-bucket myserver-logs --aws-logs-user myserver-log-writer
 ```
 
-It chains bootstrap, hardening, the AWS buckets, backups, the first deploy,
-alerting and the strict smoke test, and a re-run skips the stages that are
-done. No secret is printed or copied to the server in plaintext. It prompts
+It chains bootstrap, the AWS buckets, the secrets re-keyed to the server,
+the deploy key, hardening, backups, the first deploy, alerting and the strict
+smoke test, and a re-run skips the stages that are done. The server deploys
+from the release tree from its first deploy. No secret is printed or copied to the server in plaintext. It prompts
 for the root credential on the first bootstrap only, and it stops twice for a
 person:
 
 1. After bootstrap it adds the server's age key to `.sops.yaml`, re-encrypts
    `secrets/` to it and commits. Push that commit to `main`, then re-run.
-2. It makes a read-only deploy key on the server and prints it. Add it under
-   the repository's **Settings, Deploy keys** without write access (or run
-   the `gh` command it prints), then re-run.
+2. It makes a read-only deploy key on the server and prints it, before the
+   hardening play, which copies the key to root. Add it under the
+   repository's **Settings, Deploy keys** without write access (or run the
+   `gh` command it prints), then re-run.
 
 The manual step-by-step is `scaffold/docs/03-provisioning-a-server.md`.
 Afterwards, reboot once so the new kernel is active, and run the smoke test
@@ -111,21 +115,22 @@ unseen prompt and never prints it (`--root` for the root `.env` with
 Compose reads. `secrets/README.md` has the key steps; the design is
 `scaffold/docs/13-secrets.md`.
 
-### Restricted mode on the release tree
+### Restricted mode
 
-Once the server deploys cleanly, take the deploy account's root-equivalence
-away. In restricted mode the deploy account has wrapper-only sudo and no
-docker group, root fetches and verifies each commit itself, and every deploy
-is exported into a root-owned release under `/opt/deploy-releases`, with
-`/opt/deploy` a link to the current one. The runbook is
-`scaffold/docs/05-access-model.md`; the release tree is
-`scaffold/docs/15-release-tree.md`. In short:
+Every server deploys from the release tree: root fetches and verifies each
+commit itself, and every deploy is exported into a root-owned release under
+`/opt/deploy-releases`, with `/opt/deploy` a link to the current one
+(`scaffold/docs/15-release-tree.md`). Restricted mode also takes the deploy
+account's root-equivalence away: the deploy account has wrapper-only sudo
+and no docker group. If the inventory set it before `provision.sh` ran, the
+server is already in it. Otherwise, once the server deploys cleanly, follow
+`scaffold/docs/05-access-model.md`. In short:
 
 1. Verify the `admin` break-glass account first:
    `ssh admin@<host> 'sudo -n true && docker ps >/dev/null && echo ADMIN-OK'`.
-2. Set `deploy_restricted_mode=true`, `deploy_release_tree=true`,
-   `deploy_verify_signature=true` (with `deploy_allowed_signers`) and
-   `deploy_repo_url` as host variables, and switch `ansible_user=admin`.
+2. Set `deploy_restricted_mode=true` and `deploy_verify_signature=true`
+   (with `deploy_allowed_signers`) as host variables, and switch
+   `ansible_user=admin`.
 3. Re-run `ansible-playbook -i ansible/hosts scaffold/ansible/site-quick.yml`.
 4. Run the smoke test through an alias that connects as `admin`; it detects
    the mode from the user it connects as.
@@ -134,9 +139,9 @@ is exported into a root-owned release under `/opt/deploy-releases`, with
 
 ## Deploy apps to the server
 
-`scripts/provision.sh` makes the server's read-only deploy key at
-`~/.ssh/github-deploy`, clones this repository to `/opt/deploy` and runs the
-first deploy. The release tree later copies that key to root.
+`scripts/provision.sh` makes the server's read-only deploy key, which the
+first site play copies to root, and runs the first deploy from the release
+tree. Nothing is cloned onto the server.
 
 To deploy after a change, push to `main` and run:
 
@@ -319,14 +324,10 @@ the restic configuration under `secrets/backup/`, and the inventory in
 `secrets/recovery.sops`. The strict smoke test reports the set as held in
 SOPS. The rebuild drill is `scaffold/docs/09-recovery.md`.
 
-A server without SOPS packages the same set into one encrypted bundle instead.
-That script must run on the server with `sudo`, because the restic secrets in
-`/etc/restic` are root-only and a laptop bundle silently omits them:
-
-```bash
-ssh -t myserver 'cd /opt/deploy && sudo scripts/make-recovery-bundle.sh'
-scp myserver:'~/recovery-bundle-*.tar.gz.enc' .
-```
+The encrypted recovery bundle of earlier releases was retired on 6 December
+2026, and `make-recovery-bundle.sh` no longer exists. A server that does not
+yet keep its secrets in SOPS adopts SOPS first
+(`scaffold/docs/13-secrets.md`, "Adopting on a server").
 
 ### Off-host log export
 

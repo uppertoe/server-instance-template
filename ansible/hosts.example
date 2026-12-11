@@ -13,7 +13,14 @@
 # region: health information needs an Australian region and a disk encrypted
 # at rest (scaffold/docs/03-provisioning-a-server.md, Step 1). provision.sh
 # refuses to run without it.
-myserver ansible_host=YOUR_SERVER_IP provision_data_class=personal
+myserver ansible_host=YOUR_SERVER_IP provision_data_class=personal deploy_release_tree=true deploy_repo_url=git@github.com:yourorg/server-myserver.git
+# Every server deploys from the release tree (scaffold/docs/15-release-tree.md):
+# root fetches, verifies and exports each commit, and the server never holds a
+# checkout. Set deploy_repo_url to this repository's SSH URL; provision.sh
+# refuses the example value. To start in restricted mode as well, add
+# deploy_restricted_mode=true deploy_verify_signature=true, the
+# deploy_allowed_signers list and a separate deploy_admin_public_key, and set
+# ansible_user=admin (scaffold/docs/05-access-model.md).
 # To harden a host to CIS Ubuntu 24.04 Level 2 Server, set the flag as a HOST
 # var on the host line (as below) — NOT under [servers:vars]. As an inventory
 # *group* var it would be outranked by the scaffold's playbook group_vars default
