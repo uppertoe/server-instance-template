@@ -4,7 +4,7 @@ services:
   # unable to create its user and cache databases on a first provision.
   # Same pattern as caddy-init.
   ntfy-init:
-    image: binwiederhier/ntfy:v2.38.3@sha256:874299b207a9815e7a0cf551b3a094241db7604fa2d274bbd86f569154b6ea51
+    image: binwiederhier/ntfy:v2.39.0@sha256:0d9454429e6ae94723076da75068319e9ad6a9a0d1a4cf73004ba9f21a48e16d
     restart: "no"
     user: "0:0"
     cap_drop:
@@ -33,7 +33,7 @@ services:
     cgroup_parent: vps-noswap.slice
     # Pinned by digest (supply-chain control; CI's image-pins job enforces it;
     # the weekly digest-freshness workflow flags drift).
-    image: binwiederhier/ntfy:v2.38.3@sha256:874299b207a9815e7a0cf551b3a094241db7604fa2d274bbd86f569154b6ea51
+    image: binwiederhier/ntfy:v2.39.0@sha256:0d9454429e6ae94723076da75068319e9ad6a9a0d1a4cf73004ba9f21a48e16d
     depends_on:
       ntfy-init:
         condition: service_completed_successfully
